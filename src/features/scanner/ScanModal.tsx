@@ -380,7 +380,17 @@ export const ScanModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className={`w-2 h-2 rounded-full ${isPaused ? 'bg-warning' : 'bg-success animate-pulse'}`} />
               <span className="font-medium text-primary">
-                {isPaused ? 'Scan Paused' : 'Parallel Traversal Active...'}
+                {isPaused
+                  ? 'Scan Paused'
+                  : progress?.currentFile
+                  ? 'Parallel Traversal Active...'
+                  : progress?.currentPath &&
+                    (progress.currentPath.startsWith('Rolling up') ||
+                      progress.currentPath.startsWith('Finalizing') ||
+                      progress.currentPath.startsWith('Profiling') ||
+                      progress.currentPath.startsWith('Generating'))
+                  ? 'Finalizing Scan Index...'
+                  : 'Parallel Traversal Active...'}
               </span>
               {!isPaused && (progress?.elapsedMillis ?? 0) > 250 && (progress?.filesScanned ?? 0) > 0 && (
                 <Badge variant="accent" size="sm">

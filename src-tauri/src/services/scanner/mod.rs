@@ -587,4 +587,138 @@ mod tests {
 
         let _ = fs::remove_dir_all(&temp_base);
     }
+
+    #[test]
+    fn test_cancel_unblocks_full_write_channel_and_maintenance_yields_to_active_scan() {
+        use std::sync::atomic::Ordering;
+        use std::time::{Duration, Instant};
+        use crate::services::scanner::engine::STATUS_CANCELLED;
+
+        let test_run_id = Uuid::new_v4().to_string();
+        let temp_base = std::env::temp_dir().join(format!("diskatlas_backpressure_{}", test_run_id));
+        let root = temp_base.join("many_files");
+        fs::create_dir_all(&root).unwrap();
+        for i in 0..300 {
+            File::create(root.join(format!("item_{:03}.txt", i)))
+                .unwrap()
+                .write_all(b"payload")
+                .unwrap();
+        }
+
+        let db_path = temp_base.join("backpressure.db");
+        let db_pool = DbPool::new(&db_path).unwrap();
+        {
+            let mut conn = db_pool.lock_conn();
+            Migrator::run(&mut conn).unwrap();
+            conn.execute(
+                "INSERT INTO drives (id, label, mount_point, filesystem, total_bytes, available_bytes)
+                 VALUES ('BP_DRIVE', 'BP Drive', '/tmp', 'apfs', 1000000, 500000)",
+                (),
+            )
+            .unwrap();
+            // Existing completed session means cancelling a subsequent scan should discard partial rows cleanly.
+            conn.execute(
+                "INSERT INTO scan_sessions (id, drive_id, root_path, status, total_files)
+                 VALUES ('sess-existing', 'BP_DRIVE', '/tmp', 'completed', 1)",
+                (),
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('maintenance:compact_pending', '1')",
+                [],
+            )
+            .unwrap();
+        }
+
+        // 1. Background startup maintenance must yield immediately when an active scan guard is held
+        {
+            let _active_guard = db_pool.enter_scan_activity();
+            db_pool.run_startup_maintenance().unwrap();
+            let flag_still_present: bool = db_pool
+                .with_read_conn(|conn| {
+                    Ok(conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM app_settings WHERE key = 'maintenance:compact_pending')",
+                            [],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or(false))
+                })
+                .unwrap();
+            assert!(
+                flag_still_present,
+                "Startup maintenance should yield instead of acquiring lock while a scan is active"
+            );
+        }
+
+        // 2. Simulate saturated write channel (batch_size=2 across 300 files with write lock held)
+        // and verify cancellation unblocks workers immediately without stalling.
+        let held_write_lock = db_pool.lock_conn();
+
+        let session_id = format!("bp-cancel-{}", test_run_id);
+        let options = ScanOptions {
+            session_id: session_id.clone(),
+            drive_id: "BP_DRIVE".to_string(),
+            root_path: root.clone(),
+            exclusions: vec![],
+            batch_size: 2,
+        };
+        let status = Arc::new(AtomicU8::new(STATUS_RUNNING));
+        let pause_signal = Arc::new((Mutex::new(()), std::sync::Condvar::new()));
+        let progress = Arc::new(Mutex::new(ScanProgress {
+            session_id: session_id.clone(),
+            drive_id: "BP_DRIVE".to_string(),
+            root_path: root.to_string_lossy().to_string(),
+            status: ScanStatus::Running,
+            files_scanned: 0,
+            dirs_scanned: 0,
+            bytes_scanned: 0,
+            error_count: 0,
+            current_path: root.to_string_lossy().to_string(),
+            current_file: None,
+            recent_files: Vec::new(),
+            elapsed_millis: 0,
+        }));
+
+        let status_clone = Arc::clone(&status);
+        let pause_clone = Arc::clone(&pause_signal);
+        let progress_clone = Arc::clone(&progress);
+        let pool_clone = db_pool.clone();
+        let join = std::thread::spawn(move || {
+            ScanEngine::run_scan(
+                options,
+                status_clone,
+                pause_clone,
+                progress_clone,
+                pool_clone,
+                None,
+            )
+        });
+
+        // Wait briefly until channel fills (> 64 files scanned while write lock blocks DB commits)
+        let wait_start = Instant::now();
+        loop {
+            let scanned = progress.lock().unwrap().files_scanned;
+            if scanned >= 64 || wait_start.elapsed() > Duration::from_secs(2) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        // Cancel while write lock is held — workers & writer_handle must unblock out of channel send/recv
+        status.store(STATUS_CANCELLED, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(40));
+        drop(held_write_lock);
+
+        let cancel_start = Instant::now();
+        let summary = join.join().unwrap().unwrap();
+        assert_eq!(summary.status, ScanStatus::Cancelled);
+        assert!(
+            cancel_start.elapsed() < Duration::from_secs(3),
+            "Cancelled scan took too long to unwind ({:?})",
+            cancel_start.elapsed()
+        );
+
+        let _ = fs::remove_dir_all(&temp_base);
+    }
 }

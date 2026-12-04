@@ -1,15 +1,28 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use rusqlite::{Connection, OpenFlags};
 use tracing::{info, warn};
 use crate::error::{AppError, Result};
 use crate::models::database::{DatabaseIntegrityReport, DatabaseMaintenanceReport};
+
+pub struct ActiveScanGuard {
+    active_scans: Arc<AtomicUsize>,
+}
+
+impl Drop for ActiveScanGuard {
+    fn drop(&mut self) {
+        self.active_scans.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 #[derive(Clone)]
 pub struct DbPool {
     conn: Arc<Mutex<Connection>>,
     db_path: PathBuf,
     is_memory: bool,
+    active_scans: Arc<AtomicUsize>,
 }
 
 impl DbPool {
@@ -52,6 +65,7 @@ impl DbPool {
             conn: Arc::new(Mutex::new(conn)),
             db_path: path.to_path_buf(),
             is_memory: false,
+            active_scans: Arc::new(AtomicUsize::new(0)),
         })
     }
 
@@ -63,7 +77,38 @@ impl DbPool {
             conn: Arc::new(Mutex::new(conn)),
             db_path: PathBuf::from(":memory:"),
             is_memory: true,
+            active_scans: Arc::new(AtomicUsize::new(0)),
         })
+    }
+
+    /// Registers an active scan so background maintenance yields SQLite locks immediately.
+    pub fn enter_scan_activity(&self) -> ActiveScanGuard {
+        self.active_scans.fetch_add(1, Ordering::AcqRel);
+        ActiveScanGuard {
+            active_scans: Arc::clone(&self.active_scans),
+        }
+    }
+
+    pub fn is_scan_active(&self) -> bool {
+        self.active_scans.load(Ordering::Acquire) > 0
+    }
+
+    /// Attempts to acquire the SQLite write lock while polling a scan cancellation flag,
+    /// returning `None` if `status_flag` transitions to `cancel_code`.
+    pub fn lock_conn_cancellable(
+        &self,
+        status_flag: &AtomicU8,
+        cancel_code: u8,
+    ) -> Option<MutexGuard<'_, Connection>> {
+        loop {
+            if status_flag.load(Ordering::SeqCst) == cancel_code {
+                return None;
+            }
+            if let Some(guard) = self.try_lock_conn() {
+                return Some(guard);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Access the mutex-guarded primary/write SQLite connection
@@ -273,6 +318,11 @@ impl DbPool {
                 ))
             })?;
 
+        if self.is_scan_active() {
+            info!("Deferring background DB maintenance because a filesystem scan is active");
+            return Ok(());
+        }
+
         if needs_dirs_unique {
             // Inspect index and duplicate directory IDs on the read connection first so long-running
             // scans or drive syncs are not blocked on `lock_conn()` during multi-million-row checks.
@@ -300,6 +350,10 @@ impl DbPool {
                 let ids = stmt.query_map([], |r| r.get::<_, i64>(0))?;
                 Ok((false, ids.filter_map(|r| r.ok()).collect()))
             })?;
+
+            if self.is_scan_active() {
+                return Ok(());
+            }
 
             let conn = self.lock_conn();
             if !idx_exists {
@@ -329,16 +383,26 @@ impl DbPool {
         }
 
         if needs_orphans {
+            if self.is_scan_active() {
+                return Ok(());
+            }
             let orphan_file_sids = self.find_orphan_sessions_via_skip_scan("files")?;
             let orphan_dir_sids = self.find_orphan_sessions_via_skip_scan("directories")?;
 
-            let conn = self.lock_conn();
             for sid in orphan_file_sids {
-                let _ = conn.execute("DELETE FROM files WHERE session_id = ?1", [&sid]);
+                if !self.delete_rows_in_chunks("files", &sid, true)? {
+                    return Ok(());
+                }
             }
             for sid in orphan_dir_sids {
-                let _ = conn.execute("DELETE FROM directories WHERE session_id = ?1", [&sid]);
+                if !self.delete_rows_in_chunks("directories", &sid, true)? {
+                    return Ok(());
+                }
             }
+            if self.is_scan_active() {
+                return Ok(());
+            }
+            let conn = self.lock_conn();
             let _ = conn.execute_batch(
                 "DELETE FROM scan_errors WHERE session_id IS NOT NULL AND session_id NOT IN (SELECT id FROM scan_sessions);
                  DELETE FROM classification_summaries WHERE session_id IS NOT NULL AND session_id NOT IN (SELECT id FROM scan_sessions);
@@ -351,6 +415,9 @@ impl DbPool {
         }
 
         if needs_summaries {
+            if self.is_scan_active() {
+                return Ok(());
+            }
             // Find completed sessions needing canonical category_summaries without holding write lock.
             let target_sessions: Vec<String> = self.with_read_conn(|conn| {
                 let mut stmt = conn.prepare(
@@ -375,6 +442,9 @@ impl DbPool {
             })?;
 
             for sid in target_sessions {
+                if self.is_scan_active() {
+                    return Ok(());
+                }
                 // Aggregate via concurrent WAL reader so the main write connection stays unblocked.
                 let rows: Vec<(String, i64, i64)> = self.with_read_conn(|conn| {
                     let mut stmt = conn.prepare(
@@ -410,23 +480,43 @@ impl DbPool {
         }
 
         if needs_compact {
-            let conn = self.lock_conn();
             info!("Dropping redundant/unused SQLite indexes to shrink per-scan database footprint...");
-            conn.execute_batch(
-                "DROP INDEX IF EXISTS idx_dirs_session_path;
-                 DROP INDEX IF EXISTS idx_files_session_hidden;
-                 DROP INDEX IF EXISTS idx_files_session_ext;
-                 DROP INDEX IF EXISTS idx_files_session_subcat;
-                 DROP INDEX IF EXISTS idx_files_session_app;
-                 DELETE FROM app_settings WHERE key = 'maintenance:compact_pending';",
-            )?;
+            let index_drops = [
+                "DROP INDEX IF EXISTS idx_dirs_session_path;",
+                "DROP INDEX IF EXISTS idx_files_session_hidden;",
+                "DROP INDEX IF EXISTS idx_files_session_ext;",
+                "DROP INDEX IF EXISTS idx_files_session_subcat;",
+                "DROP INDEX IF EXISTS idx_files_session_app;",
+            ];
+            for sql in index_drops {
+                if self.is_scan_active() {
+                    info!("Yielding background index cleanup to active scan");
+                    return Ok(());
+                }
+                let conn = self.lock_conn();
+                conn.execute_batch(sql)?;
+            }
+            let conn = self.lock_conn();
+            let _ = conn.execute(
+                "DELETE FROM app_settings WHERE key = 'maintenance:compact_pending'",
+                [],
+            );
+        }
+
+        if self.is_scan_active() {
+            return Ok(());
         }
 
         // Automatically prune superseded raw file/directory trees from older scans on startup
         // (preserving lightweight scan_sessions, category_summaries, and storage_snapshots)
-        // and reclaim freed pages on disk when significant bloat is present.
-        let (pruned, reclaimed) =
-            self.prune_superseded_scans_and_reclaim(None, true, true)?;
+        // in short scan-yielding chunks, avoiding multi-GB automatic full VACUUM freezes.
+        let (pruned, reclaimed) = self.prune_superseded_scans_and_reclaim_internal(
+            None,
+            true,
+            true,
+            true,
+            Some(256 * 1024 * 1024),
+        )?;
         if pruned > 0 || reclaimed > 0 {
             info!(
                 "Startup retention pruned {} superseded session tree(s) and reclaimed {} bytes",
@@ -576,13 +666,57 @@ impl DbPool {
         })
     }
 
+    fn delete_rows_in_chunks(
+        &self,
+        table: &str,
+        session_id: &str,
+        yield_for_scan: bool,
+    ) -> Result<bool> {
+        let sql = format!(
+            "DELETE FROM {t} WHERE id IN (SELECT id FROM {t} WHERE session_id = ?1 LIMIT 25000)",
+            t = table
+        );
+        loop {
+            if yield_for_scan && self.is_scan_active() {
+                return Ok(false);
+            }
+            let deleted = {
+                let mut conn = self.lock_conn();
+                let tx = conn.transaction()?;
+                let count = tx.execute(&sql, [session_id])?;
+                tx.commit()?;
+                count
+            };
+            if deleted < 25_000 {
+                return Ok(true);
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     /// Removes heavy row-level scan data for a single session while preserving its
     /// `scan_sessions`, `category_summaries`, and `storage_snapshots` history records.
     pub fn prune_session_heavy_data(&self, session_id: &str) -> Result<()> {
+        let _ = self.prune_session_heavy_data_cooperative(session_id, false)?;
+        Ok(())
+    }
+
+    fn prune_session_heavy_data_cooperative(
+        &self,
+        session_id: &str,
+        yield_for_scan: bool,
+    ) -> Result<bool> {
+        if !self.delete_rows_in_chunks("files", session_id, yield_for_scan)? {
+            return Ok(false);
+        }
+        if !self.delete_rows_in_chunks("directories", session_id, yield_for_scan)? {
+            return Ok(false);
+        }
+        if yield_for_scan && self.is_scan_active() {
+            return Ok(false);
+        }
         let mut conn = self.lock_conn();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM files WHERE session_id = ?1", [session_id])?;
-        tx.execute("DELETE FROM directories WHERE session_id = ?1", [session_id])?;
         tx.execute("DELETE FROM scan_errors WHERE session_id = ?1", [session_id])?;
         tx.execute("DELETE FROM classification_summaries WHERE session_id = ?1", [session_id])?;
         tx.execute("DELETE FROM developer_projects WHERE session_id = ?1", [session_id])?;
@@ -599,17 +733,20 @@ impl DbPool {
             ],
         )?;
         tx.commit()?;
-        Ok(())
+        Ok(true)
     }
 
     /// Reclaims unused SQLite freelist pages and truncates the WAL journal back to 0 bytes.
-    ///
-    /// - On `auto_vacuum = INCREMENTAL` (`2`) databases, runs fast `PRAGMA incremental_vacuum`
-    ///   without copying the file or needing 2x free disk space.
-    /// - On legacy `auto_vacuum = NONE` (`0`) databases, upgrades once to `INCREMENTAL` via
-    ///   `VACUUM` only when `allow_one_time_full_vacuum` is enabled, significant wasted space
-    ///   exists (`>= 32 MB` or `>= 20%` freelist), and the host volume has safe free headroom.
     pub fn reclaim_free_pages(&self, allow_one_time_full_vacuum: bool) -> Result<u64> {
+        self.reclaim_free_pages_internal(allow_one_time_full_vacuum, false, None)
+    }
+
+    fn reclaim_free_pages_internal(
+        &self,
+        allow_one_time_full_vacuum: bool,
+        yield_for_scan: bool,
+        max_auto_vacuum_live_bytes: Option<u64>,
+    ) -> Result<u64> {
         if self.is_memory {
             return Ok(0);
         }
@@ -617,42 +754,68 @@ impl DbPool {
         let (prev_db, prev_wal) = self.file_sizes();
         let before_total = prev_db + prev_wal;
 
-        {
-            let conn = self.lock_conn();
-            let auto_vac: i64 = conn.query_row("PRAGMA auto_vacuum;", [], |r| r.get(0)).unwrap_or(0);
-            let freelist: i64 = conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap_or(0);
-            let page_count: i64 = conn.query_row("PRAGMA page_count;", [], |r| r.get(0)).unwrap_or(0);
-            let page_size: i64 = conn.query_row("PRAGMA page_size;", [], |r| r.get(0)).unwrap_or(4096);
+        loop {
+            if yield_for_scan && self.is_scan_active() {
+                break;
+            }
 
-            let freelist_bytes = (freelist.max(0) as u64).saturating_mul(page_size.max(0) as u64);
-            let live_bytes = (page_count.saturating_sub(freelist).max(0) as u64)
-                .saturating_mul(page_size.max(0) as u64);
+            let mut keep_incremental_stepping = false;
+            {
+                let conn = self.lock_conn();
+                let auto_vac: i64 =
+                    conn.query_row("PRAGMA auto_vacuum;", [], |r| r.get(0)).unwrap_or(0);
+                let freelist: i64 =
+                    conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap_or(0);
+                let page_count: i64 =
+                    conn.query_row("PRAGMA page_count;", [], |r| r.get(0)).unwrap_or(0);
+                let page_size: i64 =
+                    conn.query_row("PRAGMA page_size;", [], |r| r.get(0)).unwrap_or(4096);
 
-            if auto_vac == 2 {
-                if freelist > 0 {
-                    conn.execute_batch("PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);")?;
+                let freelist_bytes =
+                    (freelist.max(0) as u64).saturating_mul(page_size.max(0) as u64);
+                let live_bytes = (page_count.saturating_sub(freelist).max(0) as u64)
+                    .saturating_mul(page_size.max(0) as u64);
+
+                if auto_vac == 2 {
+                    if freelist > 0 {
+                        // Reclaim ~16 MB per lock slice so live scans or UI commands are never stalled.
+                        conn.execute_batch("PRAGMA incremental_vacuum(4096);")?;
+                        let remaining: i64 =
+                            conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap_or(0);
+                        if remaining > 0 {
+                            keep_incremental_stepping = true;
+                        } else {
+                            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+                        }
+                    } else {
+                        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+                    }
+                } else if allow_one_time_full_vacuum
+                    && freelist > 0
+                    && max_auto_vacuum_live_bytes.map_or(true, |cap| live_bytes <= cap)
+                    && (freelist_bytes >= 32 * 1024 * 1024
+                        || freelist.saturating_mul(5) >= page_count.max(1))
+                    && Self::has_vacuum_disk_headroom(&self.db_path, live_bytes)
+                {
+                    info!(
+                        "Converting legacy SQLite DB to incremental auto_vacuum and reclaiming {} bytes of free pages...",
+                        freelist_bytes
+                    );
+                    conn.execute_batch(
+                        "PRAGMA wal_checkpoint(TRUNCATE);
+                         PRAGMA auto_vacuum = INCREMENTAL;
+                         VACUUM;
+                         PRAGMA wal_checkpoint(TRUNCATE);",
+                    )?;
                 } else {
                     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
                 }
-            } else if allow_one_time_full_vacuum
-                && freelist > 0
-                && (freelist_bytes >= 32 * 1024 * 1024
-                    || freelist.saturating_mul(5) >= page_count.max(1))
-                && Self::has_vacuum_disk_headroom(&self.db_path, live_bytes)
-            {
-                info!(
-                    "Converting legacy SQLite DB to incremental auto_vacuum and reclaiming {} bytes of free pages...",
-                    freelist_bytes
-                );
-                conn.execute_batch(
-                    "PRAGMA wal_checkpoint(TRUNCATE);
-                     PRAGMA auto_vacuum = INCREMENTAL;
-                     VACUUM;
-                     PRAGMA wal_checkpoint(TRUNCATE);",
-                )?;
-            } else {
-                conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
             }
+
+            if !keep_incremental_stepping {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
         }
 
         let (curr_db, curr_wal) = self.file_sizes();
@@ -687,16 +850,39 @@ impl DbPool {
         preserve_latest_fallback_if_no_completed: bool,
         allow_one_time_full_vacuum: bool,
     ) -> Result<(usize, u64)> {
+        self.prune_superseded_scans_and_reclaim_internal(
+            drive_filter,
+            preserve_latest_fallback_if_no_completed,
+            allow_one_time_full_vacuum,
+            false,
+            None,
+        )
+    }
+
+    fn prune_superseded_scans_and_reclaim_internal(
+        &self,
+        drive_filter: Option<&str>,
+        preserve_latest_fallback_if_no_completed: bool,
+        allow_one_time_full_vacuum: bool,
+        yield_for_scan: bool,
+        max_auto_vacuum_live_bytes: Option<u64>,
+    ) -> Result<(usize, u64)> {
         let sids = self.find_superseded_detail_session_ids(
             drive_filter,
             preserve_latest_fallback_if_no_completed,
         )?;
         let mut pruned_count = 0usize;
         for sid in &sids {
-            self.prune_session_heavy_data(sid)?;
+            if !self.prune_session_heavy_data_cooperative(sid, yield_for_scan)? {
+                return Ok((pruned_count, 0));
+            }
             pruned_count += 1;
         }
-        let reclaimed = self.reclaim_free_pages(allow_one_time_full_vacuum)?;
+        let reclaimed = self.reclaim_free_pages_internal(
+            allow_one_time_full_vacuum,
+            yield_for_scan,
+            max_auto_vacuum_live_bytes,
+        )?;
         Ok((pruned_count, reclaimed))
     }
 

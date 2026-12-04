@@ -298,6 +298,10 @@ impl ScanEngine {
             options.root_path.display()
         );
 
+        // Signal background DB maintenance to yield immediately so SQLite writer commits
+        // never contend with deferred cleanup, index drops, or vacuum work.
+        let _active_scan_guard = db_pool.enter_scan_activity();
+
         // Attempt non-blocking DB registration so traversal starts immediately even if background
         // maintenance or another write holds `lock_conn()`. Deferred cleanly until first DB flush if busy.
         let mut session_registered = false;
@@ -408,7 +412,24 @@ impl ScanEngine {
             .unwrap_or(4)
             .clamp(4, 8);
 
-        let (batch_tx, batch_rx) = mpsc::sync_channel::<WriteBatchMsg>(16);
+        let (batch_tx, batch_rx) = mpsc::sync_channel::<WriteBatchMsg>(32);
+
+        let discard_partial_on_cancel: bool = db_pool
+            .with_read_conn(|conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM scan_sessions
+                            WHERE drive_id = ?1
+                              AND id != ?2
+                              AND status IN ('completed', 'completed_with_errors', 'completedWithErrors')
+                        )",
+                        rusqlite::params![&options.drive_id, &options.session_id],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .unwrap_or(false))
+            })
+            .unwrap_or(false);
 
         let mut dir_map: HashMap<String, RawDirItem> = HashMap::new();
         let mut writer_error: Option<crate::error::AppError> = None;
@@ -417,25 +438,51 @@ impl ScanEngine {
             // Dedicated pipelined SQLite writer thread so scanner workers never block on DB commits.
             let db_ref = &db_pool;
             let opts_ref = &options;
+            let writer_status = &status;
             let writer_handle = scope.spawn(move || -> Result<bool> {
                 let mut writer_registered = session_registered;
                 while let Ok(mut msg) = batch_rx.recv() {
                     if msg.files.is_empty() && msg.errors.is_empty() {
                         continue;
                     }
+                    if writer_status.load(Ordering::SeqCst) == STATUS_CANCELLED
+                        && discard_partial_on_cancel
+                    {
+                        while batch_rx.try_recv().is_ok() {}
+                        break;
+                    }
                     if !writer_registered {
-                        let conn = db_ref.lock_conn();
-                        Self::ensure_session_registered(&conn, opts_ref)?;
+                        if discard_partial_on_cancel {
+                            let Some(conn) =
+                                db_ref.lock_conn_cancellable(writer_status, STATUS_CANCELLED)
+                            else {
+                                while batch_rx.try_recv().is_ok() {}
+                                break;
+                            };
+                            Self::ensure_session_registered(&conn, opts_ref)?;
+                        } else {
+                            let conn = db_ref.lock_conn();
+                            Self::ensure_session_registered(&conn, opts_ref)?;
+                        }
                         writer_registered = true;
                     }
                     let mut empty_dirs = Vec::new();
-                    Self::flush_batches(
+                    let cancel_flag = if discard_partial_on_cancel {
+                        Some(writer_status.as_ref())
+                    } else {
+                        None
+                    };
+                    if !Self::flush_batches_cancellable(
                         db_ref,
                         &opts_ref.session_id,
                         &mut msg.files,
                         &mut empty_dirs,
                         &mut msg.errors,
-                    )?;
+                        cancel_flag,
+                    )? {
+                        while batch_rx.try_recv().is_ok() {}
+                        break;
+                    }
                 }
                 Ok(writer_registered)
             });
@@ -790,12 +837,23 @@ impl ScanEngine {
                                         Vec::with_capacity(batch_limit),
                                     );
                                     let send_errors = std::mem::take(&mut local_errors);
-                                    let _ = w_tx.send(WriteBatchMsg {
-                                        files: send_files,
-                                        errors: send_errors,
-                                    });
+                                    if !Self::send_batch_cancellable(
+                                        &w_tx,
+                                        WriteBatchMsg {
+                                            files: send_files,
+                                            errors: send_errors,
+                                        },
+                                        status,
+                                    ) {
+                                        break;
+                                    }
                                 }
                             }
+                        }
+
+                        if status.load(Ordering::SeqCst) == STATUS_CANCELLED {
+                            finish_task(Vec::new());
+                            break;
                         }
 
                         let dir_name = current_dir
@@ -845,10 +903,14 @@ impl ScanEngine {
                     }
 
                     if !local_files.is_empty() || !local_errors.is_empty() {
-                        let _ = w_tx.send(WriteBatchMsg {
-                            files: local_files,
-                            errors: local_errors,
-                        });
+                        let _ = Self::send_batch_cancellable(
+                            &w_tx,
+                            WriteBatchMsg {
+                                files: local_files,
+                                errors: local_errors,
+                            },
+                            status,
+                        );
                     }
 
                     local_dir_map
@@ -909,8 +971,23 @@ impl ScanEngine {
             );
         }
 
+        // Helper closure to emit stage progress updates during post-scan enrichment
+        let emit_stage = |msg: &str| {
+            if let Ok(mut p) = progress.lock() {
+                p.current_path = msg.to_string();
+                p.current_file = None;
+                p.elapsed_millis = start_time.elapsed().as_millis() as u64;
+            }
+            if let Some(ref handle) = app_handle {
+                if let Ok(p_snap) = progress.lock() {
+                    handle.emit("scan://progress", &*p_snap).ok();
+                }
+            }
+        };
+
         Self::mark_session_registered(&db_pool, &options, &mut session_registered)?;
 
+        emit_stage("Rolling up directory tree sizes across folders...");
         // Perform bottom-up directory rollup so parent directories reflect true recursive size
         Self::rollup_and_flush_directories(&db_pool, &options.session_id, &mut dir_map, options.batch_size, &options.root_path)?;
 
@@ -936,20 +1013,6 @@ impl ScanEngine {
             ScanStatus::CompletedWithErrors
         } else {
             ScanStatus::Completed
-        };
-
-        // Helper closure to emit stage progress updates during post-scan enrichment
-        let emit_stage = |msg: &str| {
-            if let Ok(mut p) = progress.lock() {
-                p.current_path = msg.to_string();
-                p.current_file = None;
-                p.elapsed_millis = start_time.elapsed().as_millis() as u64;
-            }
-            if let Some(ref handle) = app_handle {
-                if let Ok(p_snap) = progress.lock() {
-                    handle.emit("scan://progress", &*p_snap).ok();
-                }
-            }
         };
 
         // Automated post-scan intelligence pipeline (with cancel checks & error logging):
@@ -1042,6 +1105,7 @@ impl ScanEngine {
             error_count,
         )?;
 
+        emit_stage("Finalizing index retention & SQLite storage...");
         // Prune superseded raw file/directory rows from prior scans of this drive
         // (preserving lightweight scan_sessions, category_summaries, and storage_snapshots)
         // and reclaim freed SQLite pages + truncate the WAL file.
@@ -1096,6 +1160,26 @@ impl ScanEngine {
         Ok(final_summary)
     }
 
+    fn send_batch_cancellable(
+        tx: &SyncSender<WriteBatchMsg>,
+        mut msg: WriteBatchMsg,
+        status: &AtomicU8,
+    ) -> bool {
+        loop {
+            if status.load(Ordering::SeqCst) == STATUS_CANCELLED {
+                return false;
+            }
+            match tx.try_send(msg) {
+                Ok(()) => return true,
+                Err(mpsc::TrySendError::Full(returned)) => {
+                    msg = returned;
+                    std::thread::sleep(Duration::from_millis(15));
+                }
+                Err(mpsc::TrySendError::Disconnected(_)) => return false,
+            }
+        }
+    }
+
     /// Flushes accumulated file, directory, and error buffers to SQLite inside a single transaction.
     fn flush_batches(
         db_pool: &DbPool,
@@ -1104,11 +1188,36 @@ impl ScanEngine {
         dir_batch: &mut Vec<RawDirItem>,
         error_batch: &mut Vec<RawErrorItem>,
     ) -> Result<()> {
+        let _ = Self::flush_batches_cancellable(
+            db_pool,
+            session_id,
+            file_batch,
+            dir_batch,
+            error_batch,
+            None,
+        )?;
+        Ok(())
+    }
+
+    fn flush_batches_cancellable(
+        db_pool: &DbPool,
+        session_id: &str,
+        file_batch: &mut Vec<RawFileItem>,
+        dir_batch: &mut Vec<RawDirItem>,
+        error_batch: &mut Vec<RawErrorItem>,
+        cancel_flag: Option<&AtomicU8>,
+    ) -> Result<bool> {
         if file_batch.is_empty() && dir_batch.is_empty() && error_batch.is_empty() {
-            return Ok(());
+            return Ok(true);
         }
 
-        let mut conn = db_pool.lock_conn();
+        let mut conn = match cancel_flag {
+            Some(flag) => match db_pool.lock_conn_cancellable(flag, STATUS_CANCELLED) {
+                Some(guard) => guard,
+                None => return Ok(false),
+            },
+            None => db_pool.lock_conn(),
+        };
         if !dir_batch.is_empty() {
             DbPool::ensure_directories_unique_index(&conn)?;
         }
@@ -1192,7 +1301,7 @@ impl ScanEngine {
         }
 
         tx.commit()?;
-        Ok(())
+        Ok(true)
     }
 
     pub(crate) fn update_session_status(
