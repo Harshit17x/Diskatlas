@@ -3,6 +3,7 @@ pub mod classification;
 pub mod database;
 pub mod developer;
 pub mod drive;
+pub mod files;
 pub mod history;
 pub mod intelligence;
 pub mod scan;

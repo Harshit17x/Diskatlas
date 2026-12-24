@@ -9,6 +9,7 @@ import {
   CategoryLegend,
   CHART_HEIGHT,
   FolderToolbar,
+  EmptyFolder,
   NodeTooltip,
   useChartWidth,
   type FolderChartProps,
@@ -148,6 +149,7 @@ export const TreemapChart: React.FC<TreemapProps> = ({ data, maxDepth, onSetMaxD
       </FolderToolbar>
       <div ref={ref} className="relative overflow-hidden rounded-xl border border-border bg-panel" style={{ height: CHART_HEIGHT }}>
         <svg ref={svgRef} width={width} height={CHART_HEIGHT} className="block" />
+        <EmptyFolder data={data} />
         <NodeTooltip hovered={hovered} width={width} />
       </div>
       <CategoryLegend />

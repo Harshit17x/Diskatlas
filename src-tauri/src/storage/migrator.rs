@@ -74,6 +74,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0013_group_small_files",
         sql: include_str!("../../migrations/0013_group_small_files.sql"),
     },
+    Migration {
+        version: 14,
+        name: "0014_folder_history",
+        sql: include_str!("../../migrations/0014_folder_history.sql"),
+    },
 ];
 
 pub struct Migrator;
@@ -228,7 +233,7 @@ mod tests {
     fn test_migrations_apply_cleanly_on_empty_db() {
         let mut conn = Connection::open_in_memory().unwrap();
         let version = Migrator::run(&mut conn).unwrap();
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
 
         // Verify tables were created
         let tables_count: i64 = conn
@@ -293,7 +298,7 @@ mod tests {
         .unwrap();
 
         let version = Migrator::run(&mut conn).unwrap();
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
 
         let flag = |k: &str| -> String {
             conn.query_row("SELECT value FROM app_settings WHERE key = ?1", [k], |r| r.get(0))

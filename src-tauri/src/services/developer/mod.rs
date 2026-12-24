@@ -809,18 +809,41 @@ impl DeveloperService {
             None::<PathBuf>,
         );
 
+        // Where the system keeps each user's caches.
+        let user_cache = if cfg!(target_os = "macos") {
+            home_path.join("Library/Caches")
+        } else if cfg!(target_os = "windows") {
+            std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| home_path.join("AppData/Local"))
+        } else {
+            home_path.join(".cache")
+        };
+
         let mut targets = vec![
             ("Cargo Registry", home_path.join(".cargo/registry")),
             ("Cargo Git Caches", home_path.join(".cargo/git")),
             ("npm Global Cache", home_path.join(".npm")),
             ("pnpm Global Store", pnpm_store),
-            ("Yarn Global Cache", home_path.join(".cache/yarn")),
-            ("pip Global Cache", home_path.join(".cache/pip")),
+            ("Yarn Global Cache", user_cache.join(if cfg!(target_os = "linux") { "yarn" } else { "Yarn" })),
+            ("pip Global Cache", user_cache.join(if cfg!(target_os = "windows") { "pip/Cache" } else { "pip" })),
             ("uv Global Cache", home_path.join(".cache/uv")),
             ("Maven .m2 Repository", home_path.join(".m2/repository")),
             ("Gradle Caches", home_path.join(".gradle/caches")),
             ("Android SDK & Emulators", android_sdk),
             ("Xcode DerivedData", home_path.join("Library/Developer/Xcode/DerivedData")),
+            ("Swift packages", user_cache.join("org.swift.swiftpm")),
+            ("CocoaPods", user_cache.join("CocoaPods")),
+            ("Go modules", home_path.join("go/pkg/mod")),
+            ("Go build cache", user_cache.join("go-build")),
+            (".NET NuGet packages", home_path.join(".nuget/packages")),
+            ("Flutter and Dart packages", home_path.join(".pub-cache")),
+            ("Ruby gems", home_path.join(".gem")),
+            ("Bun", home_path.join(".bun/install/cache")),
+            ("Deno", user_cache.join("deno")),
+            ("Playwright browsers", user_cache.join("ms-playwright")),
+            ("Hugging Face models", home_path.join(".cache/huggingface")),
+            ("Ollama models", home_path.join(".ollama/models")),
         ];
         if let Some(hb) = homebrew_cache {
             targets.push(("Homebrew Downloads Cache", hb));

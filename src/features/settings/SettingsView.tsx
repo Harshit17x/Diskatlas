@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { ThemePicker } from '../../components/common/ThemeSwitch';
+import { DiskAccessSetting } from '../../components/common/DiskAccess';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Tabs } from '../../components/common/Tabs';
@@ -107,6 +108,8 @@ export const SettingsView: React.FC = () => {
             </div>
             <ThemePicker />
           </Card>
+
+          <DiskAccessSetting />
 
           {/* Exclusion Rules */}
           <Card padding="md" className="space-y-3">

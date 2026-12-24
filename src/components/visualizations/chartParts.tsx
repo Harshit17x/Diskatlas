@@ -4,6 +4,7 @@ import type { HierarchicalNode } from '../../types/bindings';
 import { CATEGORY_GROUPS, categoryColor, categoryLabel } from '../../utils/categories';
 import { formatBytes } from '../../utils/formatters';
 import { Button } from '../common/Button';
+import { PathActions } from '../common/PathActions';
 
 export interface FolderChartProps {
   data: HierarchicalNode;
@@ -51,6 +52,7 @@ export const FolderToolbar: React.FC<Omit<FolderChartProps, 'data'> & { children
           <React.Fragment key={crumb}>
             {i > 0 && <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-muted" />}
             <button
+              ref={isLast ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'end' }) : undefined}
               onClick={() => (i === 0 ? onReset() : onDrillDown(crumb))}
               disabled={isLast}
               title={crumb}
@@ -66,6 +68,7 @@ export const FolderToolbar: React.FC<Omit<FolderChartProps, 'data'> & { children
     </nav>
     <div className="flex items-center gap-2">
       {children}
+      <PathActions path={breadcrumbs[breadcrumbs.length - 1] ?? '/'} />
       <Button size="sm" variant="outline" icon={<ArrowUp className="h-3.5 w-3.5" />} onClick={onNavigateUp} disabled={breadcrumbs.length <= 1}>
         Up
       </Button>
@@ -110,6 +113,15 @@ export const NodeTooltip: React.FC<{ hovered: HoveredNode | null; width: number 
     </div>
   );
 };
+
+/** Shown in place of a chart when the scan listed nothing inside a folder. */
+export const EmptyFolder: React.FC<{ data: HierarchicalNode }> = ({ data }) =>
+  data.children?.length ? null : (
+    <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+      <h3 className="text-sm font-semibold">{formatBytes(data.value)}</h3>
+      <p className="mt-1 text-xs text-secondary">Nothing inside {data.name} is listed on its own.</p>
+    </div>
+  );
 
 export const CategoryLegend: React.FC = () => (
   <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-2xs text-secondary">

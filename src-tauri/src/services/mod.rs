@@ -1,9 +1,11 @@
+pub mod activity;
 pub mod analysis;
 pub mod applications;
 pub mod classifier;
 pub mod cleanup;
 pub mod developer;
 pub mod drive_detector;
+pub mod files;
 pub mod history;
 pub mod intelligence;
 pub mod scanner;

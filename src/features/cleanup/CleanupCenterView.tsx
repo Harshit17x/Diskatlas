@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { categoryLabel } from '../../utils/categories';
@@ -610,8 +611,9 @@ export const CleanupCenterView: React.FC = () => {
                             {formatBytes(item.sizeBytes)}
                           </span>
                         </div>
-                        <div className="tabular-nums text-2xs text-secondary truncate" title={item.path}>
-                          {item.path}
+                        <div className="flex items-center gap-1 tabular-nums text-2xs text-secondary">
+                          <span className="truncate" title={item.path}>{item.path}</span>
+                          <PathActions path={item.path} />
                         </div>
                         <div className="text-2xs text-secondary flex items-start gap-1.5">
                           <Info className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" />
@@ -854,8 +856,9 @@ export const CleanupCenterView: React.FC = () => {
                         </div>
 
                         {/* Location */}
-                        <div className="tabular-nums text-2xs text-secondary truncate" title={candidate.path}>
-                          {candidate.path}
+                        <div className="flex items-center gap-1 tabular-nums text-2xs text-secondary">
+                          <span className="truncate" title={candidate.path}>{candidate.path}</span>
+                          <PathActions path={candidate.path} />
                         </div>
 
                         {/* Rationale and consequences */}
@@ -1009,6 +1012,7 @@ export const CleanupCenterView: React.FC = () => {
           <DataTable
             data={forgottenFiles?.items || []}
             columns={forgottenColumns}
+            getPath={(row) => row.path}
             emptyMessage="No files match this age."
           />
 

@@ -487,16 +487,16 @@ impl AnalysisService {
         }
 
         duplicate_groups.sort_by(|a, b| b.wasted_bytes.cmp(&a.wasted_bytes));
-        duplicate_groups.truncate(limit_groups);
-
+        // Counted before the list is shortened, like the other totals.
         let groups_count = duplicate_groups.len();
+        duplicate_groups.truncate(limit_groups);
 
         DuplicateSearchResponse {
             groups: duplicate_groups,
             total_duplicate_files,
             total_wasted_bytes,
             groups_count,
-            hashing_algorithm: "SHA-256 (Staged Size-First Streaming)".to_string(),
+            hashing_algorithm: "SHA-256".to_string(),
         }
     }
 
@@ -816,6 +816,23 @@ impl AnalysisService {
 mod tests {
     use super::*;
     use crate::storage::migrator::Migrator;
+
+    #[test]
+    fn duplicate_totals_count_groups_left_out_of_the_list() {
+        let file = |id: i64, size_bytes: i64| DuplicateFileItem {
+            id,
+            path: format!("/f{id}"),
+            name: format!("f{id}"),
+            size_bytes,
+            modified_at: None,
+            created_at: None,
+        };
+        let groups = (1..=5).map(|n| (format!("h{n}"), vec![file(n * 2, n * 10), file(n * 2 + 1, n * 10)])).collect();
+        let found = AnalysisService::build_duplicate_response(groups, 2);
+        assert_eq!((found.groups.len(), found.groups_count), (2, 5));
+        assert_eq!((found.total_duplicate_files, found.total_wasted_bytes), (10, 150));
+        assert_eq!(found.groups[0].wasted_bytes, 50, "largest first");
+    }
 
     fn setup_test_db() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();

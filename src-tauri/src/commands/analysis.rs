@@ -1,6 +1,7 @@
 use tauri::{command, State};
 use crate::error::{AppError, Result};
 use crate::models::analysis::*;
+use crate::services::activity::UserActivity;
 use crate::services::analysis::AnalysisService;
 use crate::storage::DbPool;
 
@@ -36,7 +37,9 @@ pub async fn find_duplicates(
     db: State<'_, DbPool>,
 ) -> Result<DuplicateSearchResponse> {
     let pool = (*db).clone();
-    tokio::task::spawn_blocking(move || AnalysisService::find_duplicates_pool(&pool, query))
+    tokio::task::spawn_blocking(move || {
+        UserActivity::during("Comparing files", || AnalysisService::find_duplicates_pool(&pool, query))
+    })
         .await
         .map_err(|e| AppError::System(format!("Duplicate search task failed: {}", e)))?
 }

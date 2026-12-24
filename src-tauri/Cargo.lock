@@ -616,6 +616,8 @@ version = "1.0.0"
 dependencies = [
  "hex",
  "libc",
+ "objc2",
+ "objc2-foundation",
  "rusqlite",
  "serde",
  "serde_json",

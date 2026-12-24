@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ExportMenu } from '../../components/common/ExportMenu';
 import { useDriveStore } from '../../stores/driveStore';
 import { useScanStore } from '../../stores/scanStore';
 import { useVisualizationStore } from '../../stores/visualizationStore';
@@ -76,14 +77,26 @@ export const DriveExplorerView: React.FC = () => {
     }
   }, [requestedExplorerView, setRequestedExplorerView]);
 
-  // Folder to open first, when another screen sent the user here.
-  const [startPath] = useState(() => useUIStore.getState().requestedExplorerPath);
+  // Folder another screen or the search sent the user to. A new object opens the same path again.
+  const requestedPath = useUIStore((state) => state.requestedExplorerPath);
+  const [start, setStart] = useState({ path: requestedPath });
+  const isFirst = useRef(true);
   useEffect(() => {
-    useUIStore.getState().setRequestedExplorerPath(null);
+    if (requestedPath) {
+      useUIStore.getState().setRequestedExplorerPath(null);
+      if (!isFirst.current) setStart({ path: requestedPath });
+    }
+    isFirst.current = false;
+  }, [requestedPath]);
+  useEffect(() => {
+    let current = true;
     void fetchTree(activeSessionId || undefined, undefined).then(() => {
-      if (startPath) return drillDown(startPath);
+      if (current && start.path) return drillDown(start.path);
     });
-  }, [fetchTree, drillDown, activeSessionId, startPath]);
+    return () => {
+      current = false;
+    };
+  }, [fetchTree, drillDown, activeSessionId, start]);
 
   const effectiveParentPath =
     fileScope === 'all'
@@ -255,6 +268,7 @@ export const DriveExplorerView: React.FC = () => {
             : 'Open any folder to see what is inside it.'
         }
       >
+        <ExportMenu />
         {selectedDrive && (
           <Button variant="outline" onClick={() => useDriveStore.getState().openDetailModal(selectedDrive.id)}>
             Drive details
@@ -417,6 +431,7 @@ export const DriveExplorerView: React.FC = () => {
           ) : (
             <DataTable
               columns={columns}
+              getPath={(row) => row.path}
               data={filePage?.items || []}
               emptyMessage={
                 isLoadingFiles

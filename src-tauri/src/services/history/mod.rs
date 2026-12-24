@@ -1,15 +1,19 @@
-use rusqlite::params;
+use std::collections::HashMap;
+
+use rusqlite::{params, Connection, OptionalExtension};
 use tracing::info;
 use uuid::Uuid;
 
 use crate::error::{AppError, Result};
 use crate::models::history::{
     CategoryDeltaItem, CategorySummaryItem, DirectoryDeltaItem, DirectoryRecord,
-    FileModifiedItem, ScanComparisonResult, ScanErrorItem, ScanSessionPage,
+    FileModifiedItem, FolderChanges, ScanComparisonResult, ScanErrorItem, ScanSessionPage,
     ScanSessionRecord, SessionDetails, StorageSnapshotRecord,
 };
 use crate::models::scan::{ScanFileItem, ScanStatus};
-use crate::storage::DbPool;
+use crate::storage::{resolve_session_id, DbPool, FOLDER_HISTORY_MIN_BYTES};
+
+const MAX_FOLDER_DELTAS: usize = 25;
 
 pub struct HistoryService;
 
@@ -243,7 +247,7 @@ impl HistoryService {
                 params![format!("dev_analyzed:{}", session_id), format!("intel_generated:{}", session_id)],
             );
         }
-        let _ = db_pool.reclaim_free_pages(false);
+        db_pool.reclaim_free_pages_later();
         info!("Deleted scan session '{}' and all associated records", session_id);
         Ok(())
     }
@@ -440,20 +444,6 @@ impl HistoryService {
 
         // Check whether both sessions retain raw file/directory trees (compacted historical
         // sessions keep totals & category_summaries while pruning millions of raw rows).
-        let baseline_has_dirs: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM directories WHERE session_id = ?1 LIMIT 1)",
-                [baseline_session_id],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
-        let target_has_dirs: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM directories WHERE session_id = ?1 LIMIT 1)",
-                [target_session_id],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
         let baseline_has_files: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM files WHERE session_id = ?1 LIMIT 1)",
@@ -469,48 +459,15 @@ impl HistoryService {
             )
             .unwrap_or(false);
 
-        let can_diff_dirs =
-            (baseline_has_dirs || baseline.total_directories == 0)
-                && (target_has_dirs || target.total_directories == 0);
         let can_diff_files =
             (baseline_has_files || baseline.total_files == 0)
                 && (target_has_files || target.total_files == 0);
 
-        // 2. Directory deltas (changes in largest directories)
-        let mut directory_deltas = Vec::new();
-        if can_diff_dirs {
-            let mut dir_stmt = conn.prepare(
-                "WITH all_dirs AS (
-                    SELECT path FROM directories WHERE session_id = ?1
-                    UNION
-                    SELECT path FROM directories WHERE session_id = ?2
-                 )
-                 SELECT
-                    c.path,
-                    COALESCE(b.total_size_bytes, 0) as baseline_size,
-                    COALESCE(t.total_size_bytes, 0) as target_size,
-                    (COALESCE(t.total_size_bytes, 0) - COALESCE(b.total_size_bytes, 0)) as delta_bytes
-                 FROM all_dirs c
-                 LEFT JOIN directories b ON b.session_id = ?1 AND b.path = c.path
-                 LEFT JOIN directories t ON t.session_id = ?2 AND t.path = c.path
-                 WHERE COALESCE(b.total_size_bytes, 0) != COALESCE(t.total_size_bytes, 0)
-                 ORDER BY ABS(delta_bytes) DESC
-                 LIMIT 25;",
-            )?;
-
-            let dir_rows = dir_stmt.query_map(params![baseline_session_id, target_session_id], |row| {
-                Ok(DirectoryDeltaItem {
-                    path: row.get(0)?,
-                    baseline_size_bytes: row.get::<_, i64>(1)? as u64,
-                    target_size_bytes: row.get::<_, i64>(2)? as u64,
-                    delta_bytes: row.get(3)?,
-                })
-            })?;
-
-            for d in dir_rows {
-                directory_deltas.push(d?);
-            }
-        }
+        // 2. Folders with a different size
+        let folder_deltas =
+            Self::folder_deltas(conn, baseline_session_id, target_session_id, MAX_FOLDER_DELTAS)?;
+        let folders_comparable = folder_deltas.is_some();
+        let directory_deltas = folder_deltas.unwrap_or_default();
 
         // 3–5. File-level differential queries (only when raw file trees exist for both sessions)
         let (
@@ -685,8 +642,132 @@ impl HistoryService {
             added_files_sample,
             removed_files_sample,
             modified_files_sample,
+            folders_comparable,
+            files_comparable: can_diff_files,
         })
         })
+    }
+
+    /// Compares the latest scan with the one before it of the same place. `None` until there are
+    /// two scans whose folders can be compared.
+    pub fn get_folder_changes(db_pool: &DbPool) -> Result<Option<FolderChanges>> {
+        db_pool.with_read_conn(|conn| {
+            let latest = match resolve_session_id(conn, None) {
+                Ok(id) => id,
+                Err(AppError::NotFound(_)) => return Ok(None),
+                Err(err) => return Err(err),
+            };
+            let previous = conn
+                .query_row(
+                    "SELECT p.id, p.started_at, l.total_bytes - p.total_bytes
+                     FROM scan_sessions l
+                     JOIN scan_sessions p ON p.drive_id = l.drive_id AND p.root_path = l.root_path
+                     WHERE l.id = ?1 AND p.id != l.id AND p.started_at <= l.started_at
+                       AND p.status IN ('completed', 'completedWithErrors', 'completed_with_errors')
+                     ORDER BY p.started_at DESC, p.rowid DESC
+                     LIMIT 1",
+                    [&latest],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)),
+                )
+                .optional()?;
+            let Some((previous_id, previous_scan_at, size_delta_bytes)) = previous else {
+                return Ok(None);
+            };
+            Ok(Self::folder_deltas(conn, &previous_id, &latest, MAX_FOLDER_DELTAS)?.map(|folders| {
+                FolderChanges { previous_scan_at, size_delta_bytes, folders }
+            }))
+        })
+    }
+
+    /// Folders whose size differs, largest change first. A folder is left out when folders inside
+    /// it already account for most of its change, so the list points at where it happened.
+    fn folder_deltas(
+        conn: &Connection,
+        baseline_id: &str,
+        target_id: &str,
+        limit: usize,
+    ) -> Result<Option<Vec<DirectoryDeltaItem>>> {
+        let has_tree = |id: &str| -> Result<bool> {
+            Ok(conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM directories WHERE session_id = ?1)",
+                [id],
+                |r| r.get(0),
+            )?)
+        };
+        let (baseline_tree, target_tree) = (has_tree(baseline_id)?, has_tree(target_id)?);
+        // Only larger folders are remembered for older scans. One that is missing there could have
+        // been just under that size, so changes close to it are not reported.
+        let exact = baseline_tree && target_tree;
+        let min_size = if exact { 0 } else { FOLDER_HISTORY_MIN_BYTES };
+        let min_change = if exact { 1 } else { FOLDER_HISTORY_MIN_BYTES * 4 };
+
+        let load = |id: &str, tree: bool| -> Result<HashMap<String, i64>> {
+            let table = if tree { "directories" } else { "folder_history" };
+            let mut stmt = conn.prepare(&format!(
+                "SELECT path, total_size_bytes FROM {table} WHERE session_id = ?1 AND total_size_bytes >= ?2"
+            ))?;
+            let rows = stmt.query_map(params![id, min_size], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<std::result::Result<_, _>>()?)
+        };
+        let before = load(baseline_id, baseline_tree)?;
+        let after = load(target_id, target_tree)?;
+        if before.is_empty() || after.is_empty() {
+            return Ok(None);
+        }
+
+        // A folder that appeared or disappeared is one change, whatever is inside it.
+        let is_sep = |c: char| c == '/' || c == '\\';
+        let in_same_change = |path: &str| {
+            let Some(parent) = path.rfind(is_sep).map(|i| &path[..i.max(1)]) else { return false };
+            match (before.contains_key(path), after.contains_key(path)) {
+                (false, true) => after.contains_key(parent) && !before.contains_key(parent),
+                (true, false) => before.contains_key(parent) && !after.contains_key(parent),
+                _ => false,
+            }
+        };
+
+        let mut changes: Vec<(&str, i64, i64)> = after
+            .iter()
+            .map(|(path, &size)| (path.as_str(), before.get(path).copied().unwrap_or(0), size))
+            .chain(
+                before
+                    .iter()
+                    .filter(|(path, _)| !after.contains_key(*path))
+                    .map(|(path, &size)| (path.as_str(), size, 0)),
+            )
+            .filter(|(path, old, new)| (new - old).abs() >= min_change && !in_same_change(path))
+            .collect();
+
+        // Deepest first, adding up what is already explained for every folder above.
+        changes.sort_by_key(|(path, ..)| std::cmp::Reverse(path.matches(is_sep).count()));
+        let mut explained: HashMap<&str, i64> = HashMap::new();
+        let mut kept = Vec::new();
+        for (path, old, new) in changes {
+            let delta = new - old;
+            let inside = explained.get(path).copied().unwrap_or(0);
+            if inside.signum() == delta.signum() && inside.abs() * 2 >= delta.abs() {
+                continue;
+            }
+            // Count only what is not already counted, so nested folders do not add up twice.
+            let rest = delta - inside;
+            for (i, _) in path.char_indices().filter(|&(_, c)| is_sep(c)) {
+                let parent = if i == 0 { &path[..1] } else { &path[..i] };
+                if parent.len() < path.len() {
+                    *explained.entry(parent).or_default() += rest;
+                }
+            }
+            kept.push(DirectoryDeltaItem {
+                path: path.to_string(),
+                baseline_size_bytes: old.max(0) as u64,
+                target_size_bytes: new.max(0) as u64,
+                delta_bytes: delta,
+            });
+        }
+        kept.sort_by(|a, b| {
+            b.delta_bytes.abs().cmp(&a.delta_bytes.abs()).then_with(|| a.path.cmp(&b.path))
+        });
+        kept.truncate(limit);
+        Ok(Some(kept))
     }
 }
 
@@ -852,5 +933,48 @@ mod tests {
         HistoryService::delete_scan_session(&pool, "session_base").unwrap();
         let res = HistoryService::get_session_details(&pool, "session_base");
         assert!(res.is_err(), "Session should be deleted");
+    }
+
+    #[test]
+    fn folder_changes_survive_pruning_and_point_at_the_folder_that_grew() {
+        let pool = create_test_db();
+        {
+            let conn = pool.lock_conn();
+            for (id, day, dirs) in [
+                ("old", "01", [("/", 900), ("/me", 800), ("/me/Movies", 500), ("/me/Code", 300), ("/gone", 100), ("/gone/all", 90)]),
+                ("new", "02", [("/", 1500), ("/me", 1460), ("/me/Movies", 1100), ("/me/Code", 310), ("/me/New", 50), ("/me/New/lib", 45)]),
+            ] {
+                conn.execute(
+                    "INSERT INTO scan_sessions (id, drive_id, root_path, status, total_files, total_directories, total_bytes, started_at)
+                     VALUES (?1, 'TEST_HIST_DRIVE', '/', 'completed', 1, 5, ?2, '2026-12-' || ?3 || ' 10:00:00')",
+                    params![id, dirs[0].1 * 1_000_000i64, day],
+                )
+                .unwrap();
+                for (path, mb) in dirs {
+                    conn.execute(
+                        "INSERT INTO directories (session_id, path, name, total_size_bytes) VALUES (?1, ?2, ?2, ?3)",
+                        params![id, path, mb * 1_000_000i64],
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        assert!(HistoryService::get_folder_changes(&pool).unwrap().is_some());
+        pool.prune_session_heavy_data("old").unwrap();
+        pool.prune_session_heavy_data("old").unwrap();
+
+        let changes = HistoryService::get_folder_changes(&pool).unwrap().unwrap();
+        assert_eq!(changes.size_delta_bytes, 600_000_000);
+        let found: Vec<_> = changes.folders.iter().map(|f| (f.path.as_str(), f.delta_bytes / 1_000_000)).collect();
+        // Folders that are new or gone are named as a whole, not by what fills them.
+        // The 10 MB change in Code is below what an older scan can show for certain.
+        assert_eq!(found, [("/me/Movies", 600), ("/gone", -100), ("/me/New", 50)]);
+
+        let compared = HistoryService::compare_scans(&pool, "old", "new").unwrap();
+        assert!(compared.folders_comparable);
+        assert_eq!(compared.directory_deltas.len(), 3);
+
+        HistoryService::delete_scan_session(&pool, "old").unwrap();
+        assert!(HistoryService::get_folder_changes(&pool).unwrap().is_none(), "one scan has nothing to compare");
     }
 }

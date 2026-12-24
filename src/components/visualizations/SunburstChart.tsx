@@ -9,6 +9,7 @@ import {
   CategoryLegend,
   CHART_HEIGHT,
   FolderToolbar,
+  EmptyFolder,
   NodeTooltip,
   useChartWidth,
   type FolderChartProps,
@@ -124,7 +125,8 @@ export const SunburstChart: React.FC<FolderChartProps> = ({ data, ...nav }) => {
     <div className="space-y-4">
       <FolderToolbar {...nav} />
       <div ref={ref} className="relative overflow-hidden rounded-xl border border-border bg-panel" style={{ height: CHART_HEIGHT }}>
-        <svg ref={svgRef} width={width} height={CHART_HEIGHT} className="block" role="img" aria-label={`Contents of ${data.name}`} />
+        <svg ref={svgRef} width={width} height={CHART_HEIGHT} className={data.children?.length ? 'block' : 'hidden'} role="img" aria-label={`Contents of ${data.name}`} />
+        <EmptyFolder data={data} />
         <NodeTooltip hovered={hovered} width={width} />
       </div>
       <CategoryLegend />

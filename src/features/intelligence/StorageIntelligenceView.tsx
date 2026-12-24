@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { categoryLabel } from '../../utils/categories';
@@ -281,6 +282,7 @@ export const StorageIntelligenceView: React.FC = () => {
 
           <DataTable
             columns={consumerColumns}
+            getPath={(row) => row.path}
             data={profile.largestConsumers}
           />
         </div>
@@ -407,9 +409,12 @@ export const StorageIntelligenceView: React.FC = () => {
                     <p className="text-primary font-medium text-2xs leading-relaxed">
                       {rec.reason}
                     </p>
-                    <span className="tabular-nums text-muted text-3xs truncate block" title={rec.path}>
-                      {rec.path}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="tabular-nums text-muted text-3xs truncate" title={rec.path}>
+                        {rec.path}
+                      </span>
+                      <PathActions path={rec.path} />
+                    </div>
                   </div>
 
                   {/* Collapsible Actionable Guidance & Expected Consequences */}

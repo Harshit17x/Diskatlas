@@ -614,6 +614,7 @@ export const StorageAnalysisView: React.FC = () => {
 
             <DataTable
               columns={largeFileColumns}
+              getPath={(row) => row.path}
               data={largeFiles?.items || []}
               emptyMessage={largeFilesLoading ? 'Loading large files…' : 'No files match this filter.'}
             />
@@ -655,6 +656,7 @@ export const StorageAnalysisView: React.FC = () => {
               </div>
               <DataTable
                 columns={unknownDirColumns}
+                getPath={(row) => row.path}
                 data={unknownStorage?.topUnknownDirectories || []}
                 emptyMessage={unknownStorageLoading ? 'Loading folders…' : 'No unclassified folders.'}
               />
@@ -670,6 +672,7 @@ export const StorageAnalysisView: React.FC = () => {
               </div>
               <DataTable
                 columns={unknownFileColumns}
+                getPath={(row) => row.path}
                 data={unknownStorage?.items || []}
                 emptyMessage={unknownStorageLoading ? 'Loading files…' : 'No unclassified files.'}
               />
@@ -727,6 +730,7 @@ export const StorageAnalysisView: React.FC = () => {
 
             <DataTable
               columns={fileColumns}
+              getPath={(row) => row.path}
               data={categoryFilePage?.items || []}
               emptyMessage={
                 selectedCategory

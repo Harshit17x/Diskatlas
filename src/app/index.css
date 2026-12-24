@@ -175,6 +175,10 @@ button:not(:disabled) {
 }
 
 /* Theme change: the new theme opens as a circle from the button that was pressed. */
+/* Clicks reach the page while the new theme is still spreading. */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;

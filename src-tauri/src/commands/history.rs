@@ -2,7 +2,7 @@ use tauri::{command, State};
 
 use crate::error::{AppError, Result};
 use crate::models::history::{
-    ScanComparisonResult, ScanSessionPage, SessionDetails, StorageSnapshotRecord,
+    FolderChanges, ScanComparisonResult, ScanSessionPage, SessionDetails, StorageSnapshotRecord,
 };
 use crate::services::history::HistoryService;
 use crate::storage::DbPool;
@@ -88,3 +88,11 @@ pub async fn compare_scans(
     .map_err(|e| AppError::System(format!("Compare scans task failed: {}", e)))?
 }
 
+
+#[command]
+pub async fn get_folder_changes(db: State<'_, DbPool>) -> Result<Option<FolderChanges>> {
+    let pool = (*db).clone();
+    tokio::task::spawn_blocking(move || HistoryService::get_folder_changes(&pool))
+        .await
+        .map_err(|e| AppError::System(format!("Folder changes task failed: {}", e)))?
+}

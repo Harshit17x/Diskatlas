@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { PermissionHint } from '../../components/common/PermissionHint';
@@ -161,10 +162,12 @@ export const DuplicateFinderView: React.FC = () => {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold text-primary ">
-            Identical files ({duplicateResult?.groups.length ?? 0})
+            Identical files
           </h2>
           <span className="text-2xs text-muted">
-            Most wasted space first
+            {duplicateResult && duplicateResult.groupsCount > duplicateResult.groups.length
+              ? `The ${duplicateResult.groups.length} groups that waste the most`
+              : 'Most wasted space first'}
           </span>
         </div>
 
@@ -273,6 +276,7 @@ export const DuplicateFinderView: React.FC = () => {
                               <span className="tabular-nums text-primary text-2xs truncate" title={file.path}>
                                 {file.path}
                               </span>
+                              <PathActions path={file.path} />
                             </div>
 
                             <div className="flex items-center gap-3 shrink-0 text-muted tabular-nums text-3xs">

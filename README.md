@@ -62,7 +62,13 @@ Prefer not to? [Build it yourself](#build-it) from the source.
   <img src="docs/screenshots/cleanup-light.png" alt="Cleanup list with sizes, risk and an explanation for each item">
 </picture>
 
-It also finds duplicate files, hidden files, leftovers from apps you removed, and files you have not opened in a while.
+**Also useful**
+
+- Press ⌘K to find any folder, or any file over 1 MB, from your last scan.
+- See which folders grew or shrank since the scan before.
+- Show any item in Finder or copy its path.
+- Save a scan as CSV or JSON.
+- Find duplicate files, hidden files, leftovers from apps you removed, and files you have not opened in a while.
 
 The screenshots use made-up data.
 
@@ -79,7 +85,7 @@ More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 
 macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. The ready-made download is for Apple Silicon Macs; on anything else, build it from source.
 
-macOS hides some folders from every app. To include them, allow DiskAtlas in System Settings → Privacy & Security → Full Disk Access.
+macOS hides some folders from every app. The dashboard tells you when that happens and opens the right page: System Settings → Privacy & Security → Full Disk Access.
 
 ## Build it
 
@@ -122,6 +128,7 @@ The interface is React, TypeScript, Tailwind and D3 in `src/`. The scanner, sort
 | C and C++ | `CMakeLists.txt`, `Makefile` | CMake build folders, object files |
 | Apple and Android | `.xcodeproj`, `Podfile` | DerivedData, simulators, SDKs |
 | Docker | a running Docker | images, containers, volumes, build cache |
+| Other tools | their folder in your home | Homebrew, CocoaPods, Go, Flutter, Ruby, Bun, Deno, Playwright, Hugging Face, Ollama |
 
 Want another one added? Open an issue or read [CONTRIBUTING.md](CONTRIBUTING.md).
 

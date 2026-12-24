@@ -407,7 +407,7 @@ export const ScanModal: React.FC = () => {
               <span className="tabular-nums text-xs text-secondary">
                 {formatElapsed(progress?.elapsedMillis ?? 0)}
               </span>
-              {isPaused && <Badge variant="warning">PAUSED</Badge>}
+              {isPaused && <Badge variant="warning">Paused</Badge>}
             </div>
           </div>
 

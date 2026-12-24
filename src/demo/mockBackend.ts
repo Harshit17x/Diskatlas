@@ -130,6 +130,14 @@ const fileItems: ScanFileItem[] = leaves.slice().sort((a, b) => b.value - a.valu
 }));
 const filePage = (items: ScanFileItem[]) => ({ ...page(items), smallFileCount: 182_400, smallFileBytes: 3.1 * GB });
 
+const folderChanges = ([
+  [`${HOME}/Library/Containers/com.docker.docker`, 38.5, 11.2], [`${HOME}/Movies`, 0, 7.4], ['/Applications/Xcode.app', 14.8, 2.1],
+  [`${HOME}/.npm`, 3.7, 1.3], [`${HOME}/Library/Caches/Homebrew`, 4.1, -3.8], [`${HOME}/Downloads/old-backup`, 0, -2.6],
+] as const).map(([path, size, delta]) => {
+  const now = all.find((n) => n.path === path)?.value ?? size * GB;
+  return { path, baselineSizeBytes: now - delta * GB, targetSizeBytes: now, deltaBytes: delta * GB };
+});
+
 // ---------- Projects ----------
 
 const project = (name: string, ecosystem: string, dep: number, cache: number, out: number, src: number, days: number) => ({
@@ -246,7 +254,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   get_drives: () => [drive],
   get_drive_details: () => ({ drive, busType: 'Apple Fabric', serialNumber: null, sectorsPerCluster: 8, bytesPerSector: 4096, isEncrypted: true, flags: ['journaled', 'local'] }),
   get_system_info: () => ({ osName: 'macOS', osVersion: '27.2', kernelVersion: '27.2.0', hostName: 'demo-mac', arch: 'aarch64', cpuCount: 10, totalMemoryBytes: 34_359_738_368, appVersion: '1.0.0' }),
-  get_database_health: () => ({ status: 'healthy', migrationVersion: 13, dbPath: `${HOME}/Library/Application Support/com.diskatlas.app/diskatlas.db`, tablesCount: 17, dbSizeBytes: 212 * MB, walSizeBytes: 0 }),
+  get_database_health: () => ({ status: 'healthy', migrationVersion: 14, dbPath: `${HOME}/Library/Application Support/com.diskatlas.app/diskatlas.db`, tablesCount: 17, dbSizeBytes: 212 * MB, walSizeBytes: 0 }),
   verify_database_integrity: () => ({ ok: true, details: ['ok'], dbSizeBytes: 212 * MB, walSizeBytes: 0 }),
   vacuum_database: () => ({ ok: true, previousBytes: 212 * MB, currentBytes: 208 * MB, reclaimedBytes: 4 * MB, message: 'Done' }),
 
@@ -258,6 +266,30 @@ const commands: Record<string, (args: Args) => unknown> = {
   get_scan_files: ({ parentPath }) => filePage(parentPath && parentPath !== '/' ? fileItems.filter((f) => f.path.startsWith(`${parentPath}/`)) : fileItems),
   get_category_files: ({ category }) => filePage(fileItems.filter((f) => leaves.find((n) => n.path === f.path)?.category === category)),
 
+  search_scan: ({ query, limit }) => {
+    const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+    return all
+      .filter((n) => n.path !== '/' && words.every((w) => (String(query).includes('/') ? n.path : n.name).toLowerCase().includes(w)))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, Number(limit ?? 30))
+      .map((n) => ({ path: n.path, name: n.name, isDirectory: n.isDirectory, sizeBytes: n.value, category: n.category ?? null }));
+  },
+  export_scan: ({ format }) => ({ path: `${HOME}/Downloads/DiskAtlas 2026-12-24.${format}`, folders: all.length - fileItems.length, files: fileItems.length }),
+  get_disk_access: () => 'limited',
+  get_folder_changes: () => ({ previousScanAt: sessions[1].startedAt, sizeDeltaBytes: sessions[0].totalBytes - sessions[1].totalBytes, folders: folderChanges }),
+  compare_scans: ({ baselineSessionId, targetSessionId }) => {
+    const [before, after] = [baselineSessionId, targetSessionId].map((id) => sessions.find((s) => s.id === id) ?? sessions[0]);
+    return {
+      baselineSession: before, targetSession: after, sizeDeltaBytes: after.totalBytes - before.totalBytes, filesDelta: after.totalFiles - before.totalFiles,
+      directoriesDelta: after.totalDirectories - before.totalDirectories, durationDeltaMillis: null,
+      categoryDeltas: byCategory.map((c) => {
+        const [from, to] = [before, after].map((s) => Math.round((c.totalBytes * s.totalBytes) / TOTAL));
+        return { category: c.category, baselineBytes: from, targetBytes: to, deltaBytes: to - from, baselineFiles: c.fileCount, targetFiles: c.fileCount, deltaFiles: 0 };
+      }),
+      directoryDeltas: folderChanges, addedFilesCount: 0, removedFilesCount: 0, modifiedFilesCount: 0, addedFilesSample: [], removedFilesSample: [], modifiedFilesSample: [],
+      foldersComparable: true, filesComparable: false,
+    };
+  },
   get_scan_sessions: () => page(sessions),
   get_storage_snapshots: () => snapshots,
   get_session_details: ({ sessionId }) => ({

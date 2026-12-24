@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { categoryLabel } from '../../utils/categories';
 import { Card } from '../../components/common/Card';
@@ -29,6 +30,8 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react';
+
+const NO_FILES_KEPT = 'Only the latest scan keeps its list of files, so files cannot be compared.';
 
 export const StorageHistoryView: React.FC = () => {
   const {
@@ -111,9 +114,9 @@ export const StorageHistoryView: React.FC = () => {
       case 'interrupted':
         return <Badge variant="danger" size="sm">Interrupted</Badge>;
       case 'running':
-        return <Badge variant="accent" size="sm">RUNNING</Badge>;
+        return <Badge variant="accent" size="sm">Running</Badge>;
       case 'paused':
-        return <Badge variant="warning" size="sm">PAUSED</Badge>;
+        return <Badge variant="warning" size="sm">Paused</Badge>;
       case 'cancelled':
         return <Badge variant="neutral" size="sm">Cancelled</Badge>;
       default:
@@ -238,7 +241,7 @@ export const StorageHistoryView: React.FC = () => {
               onClick={handleRunComparison}
               disabled={isComparing}
             >
-              Compare Scans (A vs B)
+              Compare A and B
             </Button>
           )}
 
@@ -306,8 +309,7 @@ export const StorageHistoryView: React.FC = () => {
             <div className="flex items-center gap-2">
               <GitCompare className="w-4 h-4 text-accent" />
               <h2 className="text-xs font-semibold text-primary ">
-                Differential Analysis: {comparisonResult.baselineSession.id.slice(0, 8)} (A) vs{' '}
-                {comparisonResult.targetSession.id.slice(0, 8)} (B)
+                {`What changed from ${formatTimestamp(comparisonResult.baselineSession.startedAt)} to ${formatTimestamp(comparisonResult.targetSession.startedAt)}`}
               </h2>
             </div>
             <button
@@ -340,7 +342,7 @@ export const StorageHistoryView: React.FC = () => {
                 {formatBytes(Math.abs(comparisonResult.sizeDeltaBytes))}
               </div>
               <span className="text-2xs text-muted">
-                {comparisonResult.sizeDeltaBytes >= 0 ? 'Increase in consumed space' : 'Freed disk space'}
+                {comparisonResult.sizeDeltaBytes >= 0 ? 'More space used' : 'Less space used'}
               </span>
             </div>
 
@@ -350,24 +352,28 @@ export const StorageHistoryView: React.FC = () => {
                 {comparisonResult.filesDelta >= 0 ? `+${formatNumber(comparisonResult.filesDelta)}` : formatNumber(comparisonResult.filesDelta)}
               </div>
               <span className="text-2xs text-muted">
-                {comparisonResult.addedFilesCount} added • {comparisonResult.removedFilesCount} removed
+                {comparisonResult.filesComparable
+                  ? `${formatNumber(comparisonResult.addedFilesCount)} added, ${formatNumber(comparisonResult.removedFilesCount)} removed`
+                  : 'From the totals of each scan'}
               </span>
             </div>
 
             <div className="p-3 bg-elevated border border-border rounded">
               <span className="text-muted block text-3xs ">Changed files</span>
               <div className="text-lg font-semibold tabular-nums tracking-tight text-accent mt-0.5">
-                {formatNumber(comparisonResult.modifiedFilesCount)}
+                {comparisonResult.filesComparable ? formatNumber(comparisonResult.modifiedFilesCount) : '—'}
               </div>
-              <span className="text-2xs text-muted">Different size or date</span>
+              <span className="text-2xs text-muted">
+                {comparisonResult.filesComparable ? 'Different size or date' : 'Only the latest scan lists files'}
+              </span>
             </div>
 
             <div className="p-3 bg-elevated border border-border rounded">
               <span className="text-muted block text-3xs ">Folders</span>
               <div className="text-lg font-semibold tabular-nums tracking-tight text-primary mt-0.5">
-                {comparisonResult.directoryDeltas.length} directories
+                {comparisonResult.foldersComparable ? comparisonResult.directoryDeltas.length : '—'}
               </div>
-              <span className="text-2xs text-muted">With a different size</span>
+              <span className="text-2xs text-muted">With the largest changes</span>
             </div>
           </div>
 
@@ -382,7 +388,7 @@ export const StorageHistoryView: React.FC = () => {
                     : 'text-secondary hover:text-primary'
                 }`}
               >
-                Category Shifts ({comparisonResult.categoryDeltas.length})
+                Types ({comparisonResult.categoryDeltas.length})
               </button>
               <button
                 onClick={() => setActiveDiffTab('directories')}
@@ -392,7 +398,7 @@ export const StorageHistoryView: React.FC = () => {
                     : 'text-secondary hover:text-primary'
                 }`}
               >
-                Directory Shifts ({comparisonResult.directoryDeltas.length})
+                Folders ({comparisonResult.directoryDeltas.length})
               </button>
               <button
                 onClick={() => setActiveDiffTab('added')}
@@ -402,7 +408,7 @@ export const StorageHistoryView: React.FC = () => {
                     : 'text-secondary hover:text-primary'
                 }`}
               >
-                New Files ({comparisonResult.addedFilesCount})
+                New files ({comparisonResult.addedFilesCount})
               </button>
               <button
                 onClick={() => setActiveDiffTab('removed')}
@@ -412,7 +418,7 @@ export const StorageHistoryView: React.FC = () => {
                     : 'text-secondary hover:text-primary'
                 }`}
               >
-                Removed Files ({comparisonResult.removedFilesCount})
+                Removed files ({comparisonResult.removedFilesCount})
               </button>
               <button
                 onClick={() => setActiveDiffTab('modified')}
@@ -422,7 +428,7 @@ export const StorageHistoryView: React.FC = () => {
                     : 'text-secondary hover:text-primary'
                 }`}
               >
-                Modified Files ({comparisonResult.modifiedFilesCount})
+                Changed files ({comparisonResult.modifiedFilesCount})
               </button>
             </div>
 
@@ -481,7 +487,9 @@ export const StorageHistoryView: React.FC = () => {
                     {comparisonResult.directoryDeltas.length === 0 ? (
                       <tr>
                         <td colSpan={4} className="px-3 py-4 text-center text-muted">
-                          No directory size changes detected between these two scans.
+                          {comparisonResult.foldersComparable
+                            ? 'No folder changed size between these scans.'
+                            : 'One of these scans only kept its totals, so its folders cannot be compared.'}
                         </td>
                       </tr>
                     ) : (
@@ -490,6 +498,7 @@ export const StorageHistoryView: React.FC = () => {
                           <td className="px-3 py-2 tabular-nums text-primary truncate max-w-sm" title={dir.path}>
                             <Folder className="w-3.5 h-3.5 text-accent inline mr-1.5" />
                             {dir.path}
+                            {dir.targetSizeBytes > 0 && <PathActions path={dir.path} className="ml-1 align-middle" />}
                           </td>
                           <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(dir.baselineSizeBytes)}</td>
                           <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(dir.targetSizeBytes)}</td>
@@ -523,7 +532,7 @@ export const StorageHistoryView: React.FC = () => {
                     {comparisonResult.addedFilesSample.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="px-3 py-4 text-center text-muted">
-                          No newly added files found.
+                          {comparisonResult.filesComparable ? 'No new files.' : NO_FILES_KEPT}
                         </td>
                       </tr>
                     ) : (
@@ -560,7 +569,7 @@ export const StorageHistoryView: React.FC = () => {
                     {comparisonResult.removedFilesSample.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="px-3 py-4 text-center text-muted">
-                          No removed files found.
+                          {comparisonResult.filesComparable ? 'No removed files.' : NO_FILES_KEPT}
                         </td>
                       </tr>
                     ) : (
@@ -599,7 +608,7 @@ export const StorageHistoryView: React.FC = () => {
                     {comparisonResult.modifiedFilesSample.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-3 py-4 text-center text-muted">
-                          No modified files detected between these two scans.
+                          {comparisonResult.filesComparable ? 'No changed files.' : NO_FILES_KEPT}
                         </td>
                       </tr>
                     ) : (

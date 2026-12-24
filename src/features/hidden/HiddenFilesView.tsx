@@ -274,6 +274,7 @@ export const HiddenFilesView: React.FC = () => {
       <div className="space-y-2">
         <DataTable
           columns={columns}
+          getPath={(row) => row.path}
           data={hiddenFiles?.items ?? []}
           emptyMessage={
             hiddenFilesLoading

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { Card } from '../../components/common/Card';
@@ -188,28 +188,17 @@ export const DeveloperStorageView: React.FC = () => {
     },
     {
       accessorKey: 'sizeBytes',
-      header: 'Occupied Size',
-      cell: ({ row }) =>
-        row.original.exists ? (
-          <span className="tabular-nums text-primary font-semibold text-xs">
-            {formatBytes(row.original.sizeBytes)}
-          </span>
-        ) : (
-          <span className="text-muted text-xs">Not found</span>
-        ),
-    },
-    {
-      accessorKey: 'exists',
-      header: 'Status',
-      cell: ({ getValue }) =>
-        getValue() ? (
-          <Badge variant="success" size="sm">Found</Badge>
-        ) : (
-          <Badge variant="neutral" size="sm">INACTIVE</Badge>
-        ),
+      header: 'Size',
+      cell: ({ row }) => (
+        <span className="tabular-nums text-primary font-semibold text-xs">{formatBytes(row.original.sizeBytes)}</span>
+      ),
     },
   ];
 
+  const foundCaches = useMemo(
+    () => globalCaches.filter((c) => c.exists).sort((a, b) => b.sizeBytes - a.sizeBytes),
+    [globalCaches],
+  );
   const totalGlobalSize = globalCaches.reduce((acc, c) => acc + c.sizeBytes, 0);
 
   return (
@@ -317,9 +306,9 @@ export const DeveloperStorageView: React.FC = () => {
       <div className="space-y-3 pt-1">
         <Tabs
           tabs={[
-            { id: 'projects', label: `Projects (${filteredProjects.length})` },
-            { id: 'docker', label: `Docker (${docker?.isAvailable ? formatBytes(docker.totalBytes) : 'Offline'})` },
-            { id: 'global', label: `Package caches (${formatBytes(totalGlobalSize)})` },
+            { id: 'projects', label: profile ? `Projects (${filteredProjects.length})` : 'Projects' },
+            { id: 'docker', label: docker ? `Docker (${docker.isAvailable ? formatBytes(docker.totalBytes) : 'not running'})` : 'Docker' },
+            { id: 'global', label: profile ? `Package caches (${formatBytes(totalGlobalSize)})` : 'Package caches' },
           ]}
           activeTab={activeTab}
           onChange={setActiveTab}
@@ -360,6 +349,7 @@ export const DeveloperStorageView: React.FC = () => {
 
             <DataTable
               columns={projectColumns}
+              getPath={(row) => row.rootPath}
               data={filteredProjects}
               emptyMessage={
                 isLoading
@@ -384,7 +374,7 @@ export const DeveloperStorageView: React.FC = () => {
                 </div>
               </div>
               <Badge variant={docker?.isAvailable ? 'success' : 'neutral'} size="sm">
-                {docker?.isAvailable ? 'ENGINE ACTIVE' : 'INACTIVE'}
+                {docker?.isAvailable ? 'Running' : 'Not running'}
               </Badge>
             </div>
 
@@ -448,10 +438,10 @@ export const DeveloperStorageView: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-xs font-semibold text-primary ">
-                  Global Tooling & Package Manager Caches
+                  Package caches
                 </h2>
                 <p className="text-2xs text-muted">
-                  Downloads your package managers keep in your home folder.
+                  Downloads your developer tools keep so they do not fetch them again.
                 </p>
               </div>
               <Badge variant="accent" size="sm">
@@ -461,7 +451,8 @@ export const DeveloperStorageView: React.FC = () => {
 
             <DataTable
               columns={globalCacheColumns}
-              data={globalCaches}
+              getPath={(row) => row.path}
+              data={foundCaches}
               emptyMessage="No package caches found."
             />
           </div>

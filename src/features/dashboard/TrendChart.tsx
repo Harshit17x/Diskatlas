@@ -111,7 +111,7 @@ export const TrendChart: React.FC<{ snapshots: StorageSnapshotRecord[] }> = ({ s
               cy={chart.y(p.bytes)}
               r={hovered === i ? 5 : 4}
               strokeWidth={2}
-              className="fill-primary stroke-panel transition-all duration-150"
+              className="fill-primary stroke-panel transition-[r] duration-150"
             />
           ))}
         </svg>

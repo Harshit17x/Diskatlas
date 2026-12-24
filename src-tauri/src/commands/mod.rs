@@ -5,6 +5,7 @@ pub mod cleanup;
 pub mod database;
 pub mod developer;
 pub mod drives;
+pub mod files;
 pub mod history;
 pub mod intelligence;
 pub mod scanner;

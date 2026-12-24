@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { Header } from '../components/layout/Header';
 import { Sidebar } from '../components/layout/Sidebar';
+import { NoticeBar } from '../components/common/NoticeBar';
 import { CommandPalette } from '../components/layout/CommandPalette';
 import { DashboardView } from '../features/dashboard/DashboardView';
 import { DriveExplorerView } from '../features/explorer/DriveExplorerView';
@@ -146,6 +147,7 @@ export const App: React.FC = () => {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas text-primary">
       <CommandPalette />
+      <NoticeBar />
       <DriveDetailsModal />
       <ScanModal />
       <Sidebar />

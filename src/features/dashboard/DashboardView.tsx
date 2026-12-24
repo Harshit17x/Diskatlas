@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, ChevronLeft, Play, Sparkles } from 'lucide-re
 import { AnimatedNumber } from '../../components/common/AnimatedNumber';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
+import { DiskAccessBanner } from '../../components/common/DiskAccess';
 import { useAnalysisStore } from '../../stores/analysisStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useIntelligenceStore } from '../../stores/intelligenceStore';
@@ -11,7 +12,9 @@ import { useUIStore } from '../../stores/uiStore';
 import { useVisualizationStore } from '../../stores/visualizationStore';
 import { CATEGORY_GROUPS, categoryGroup, categoryLabel } from '../../utils/categories';
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
+import { openInExplorer } from '../../utils/paths';
 import { DriveList } from '../drives/DriveList';
+import { ChangesCard } from './ChangesCard';
 import { RankedList } from './RankedList';
 import { ScanBanner } from './ScanBanner';
 import { StorageRing, type RingSegment } from './StorageRing';
@@ -19,8 +22,7 @@ import { TrendChart } from './TrendChart';
 
 export const DashboardView: React.FC = () => {
   const { drives, selectedDriveId } = useDriveStore();
-  const { setActiveTab, setRequestedCleanupTab, setRequestedExplorerView, setRequestedExplorerPath } =
-    useUIStore();
+  const { setActiveTab, setRequestedCleanupTab } = useUIStore();
   const { isScanning, openScanModal } = useScanStore();
   const { analyticsData, fetchAnalytics, isLoadingAnalytics } = useVisualizationStore();
   const { activeProfile, fetchAnalysis, selectCategory } = useAnalysisStore();
@@ -86,11 +88,6 @@ export const DashboardView: React.FC = () => {
     setRequestedCleanupTab('plan');
     setActiveTab('cleanup');
   };
-  const openFolder = (path: string) => {
-    setRequestedExplorerView('treemap');
-    setRequestedExplorerPath(path);
-    setActiveTab('explorer');
-  };
 
   return (
     <div className="space-y-5">
@@ -113,6 +110,7 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {isScanning && <ScanBanner />}
+      <DiskAccessBanner />
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Card padding="lg" className="lg:col-span-2">
@@ -228,7 +226,7 @@ export const DashboardView: React.FC = () => {
       {hasScan && (
         <div className="grid gap-5 lg:grid-cols-2">
           <Card padding="lg">
-            <RankedList data={analyticsData!} onOpenFolder={openFolder} />
+            <RankedList data={analyticsData!} onOpenFolder={openInExplorer} />
           </Card>
           <Card padding="lg" className="flex flex-col">
             <div className="mb-4 flex h-9 items-center justify-between">
@@ -239,6 +237,7 @@ export const DashboardView: React.FC = () => {
             </div>
             <TrendChart snapshots={trend} />
           </Card>
+          <ChangesCard sessionId={analyticsData!.sessionId} />
         </div>
       )}
 

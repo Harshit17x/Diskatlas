@@ -15,17 +15,30 @@ import {
   Search,
   SunMoon,
   Play,
+  Download,
+  File,
+  Folder,
 } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useScanStore } from '../../stores/scanStore';
+import type { SearchHit } from '../../types/bindings';
+import { formatBytes } from '../../utils/formatters';
+import { FILE_MANAGER, exportScan, openInExplorer, revealPath } from '../../utils/paths';
+import { resolvePreferredSessionId } from '../../utils/session';
+import { safeInvoke } from '../../utils/tauri';
+import { PathActions } from '../common/PathActions';
+
+const SEARCH_DELAY_MS = 250;
+const MIN_SEARCH_LENGTH = 2;
 
 interface CommandItem {
   id: string;
   title: string;
-  category: 'Navigation' | 'Actions';
+  category: 'Navigation' | 'Actions' | 'Files';
   icon: React.ReactNode;
   shortcut?: string;
+  hit?: SearchHit;
   onSelect: () => void;
 }
 
@@ -142,6 +155,20 @@ export const CommandPalette: React.FC = () => {
         onSelect: () => openScanModal(),
       },
       {
+        id: 'action-export-csv',
+        title: 'Export the last scan as CSV',
+        category: 'Actions',
+        icon: <Download className="w-4 h-4" />,
+        onSelect: () => void exportScan('csv'),
+      },
+      {
+        id: 'action-export-json',
+        title: 'Export the last scan as JSON',
+        category: 'Actions',
+        icon: <Download className="w-4 h-4" />,
+        onSelect: () => void exportScan('json'),
+      },
+      {
         id: 'action-refresh',
         title: 'Refresh drives',
         category: 'Actions',
@@ -157,10 +184,41 @@ export const CommandPalette: React.FC = () => {
     [setActiveTab, toggleTheme, openScanModal, fetchDrives, fetchSystemInfo, fetchDbHealth]
   );
 
-  const filtered = useMemo(
-    () =>
-      commands.filter((cmd) => cmd.title.toLowerCase().includes(query.toLowerCase())),
-    [commands, query]
+  // Files and folders in the last scan. Waits for a pause in typing and drops late answers.
+  const term = query.trim();
+  const canSearch = commandPaletteOpen && term.length >= MIN_SEARCH_LENGTH;
+  const [found, setFound] = useState<{ term: string; hits: SearchHit[] } | null>(null);
+  useEffect(() => {
+    if (!canSearch) return setFound(null);
+    let current = true;
+    const timer = setTimeout(async () => {
+      const res = await safeInvoke<SearchHit[]>('search_scan', {
+        query: term,
+        sessionId: resolvePreferredSessionId() ?? null,
+        limit: 30,
+      });
+      if (current) setFound({ term, hits: res.ok ? res.data : [] });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [canSearch, term]);
+  const isSearching = canSearch && found?.term !== term;
+
+  const filtered = useMemo<CommandItem[]>(
+    () => [
+      ...commands.filter((cmd) => cmd.title.toLowerCase().includes(term.toLowerCase())),
+      ...(canSearch && found ? found.hits : []).map((hit) => ({
+        id: `${hit.isDirectory ? 'folder' : 'file'}:${hit.path}`,
+        title: hit.name,
+        category: 'Files' as const,
+        icon: hit.isDirectory ? <Folder className="w-4 h-4" /> : <File className="w-4 h-4" />,
+        hit,
+        onSelect: () => (hit.isDirectory ? openInExplorer(hit.path) : void revealPath(hit.path)),
+      })),
+    ],
+    [commands, term, canSearch, found]
   );
 
   const latestRef = useRef({ commandPaletteOpen, filtered, selectedIndex });
@@ -232,7 +290,7 @@ export const CommandPalette: React.FC = () => {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Where do you want to go?"
+            placeholder="Search files, folders and screens"
             className="w-full bg-transparent text-sm text-primary placeholder-muted focus:outline-none"
           />
           <span className="text-3xs font-mono text-muted px-1.5 py-0.5 rounded border border-border bg-panel">
@@ -245,48 +303,56 @@ export const CommandPalette: React.FC = () => {
           {filtered.length > 0 ? (
             filtered.map((cmd, idx) => {
               const isSelected = idx === selectedIndex;
+              const startsFiles = cmd.hit && !filtered[idx - 1]?.hit;
               return (
-                <button
-                  key={cmd.id}
-                  onClick={() => {
-                    cmd.onSelect();
-                    setCommandPaletteOpen(false);
-                  }}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded text-xs transition-colors ${
-                    isSelected ? 'bg-accent text-on-accent' : 'text-primary hover:bg-elevated'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className={isSelected ? 'text-on-accent' : 'text-secondary'}>
-                      {cmd.icon}
-                    </span>
-                    <span className="font-medium">{cmd.title}</span>
-                  </div>
-
-                  {cmd.shortcut && (
-                    <span
-                      className={`text-3xs font-mono px-1.5 py-0.5 rounded ${
-                        isSelected ? 'bg-on-accent/20 text-on-accent' : 'bg-elevated text-muted border border-border'
-                      }`}
+                <React.Fragment key={cmd.id}>
+                  {startsFiles && <h3 className="px-3 pb-1 pt-3 text-3xs text-muted">In your last scan</h3>}
+                  <div
+                    ref={isSelected ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                    onMouseMove={() => setSelectedIndex(idx)}
+                    className={`flex items-center rounded transition-colors ${isSelected ? 'bg-elevated' : ''}`}
+                  >
+                    <button
+                      onClick={() => {
+                        cmd.onSelect();
+                        setCommandPaletteOpen(false);
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left text-xs"
                     >
-                      {cmd.shortcut}
-                    </span>
-                  )}
-                </button>
+                      <span className="flex-shrink-0 text-secondary">{cmd.icon}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{cmd.title}</span>
+                        {cmd.hit && <span className="block truncate text-3xs text-muted">{cmd.hit.path}</span>}
+                      </span>
+                      {cmd.hit && (
+                        <span className="flex-shrink-0 tabular-nums text-secondary">{formatBytes(cmd.hit.sizeBytes, 1)}</span>
+                      )}
+                      {cmd.shortcut && (
+                        <span className="rounded border border-border bg-elevated px-1.5 py-0.5 font-mono text-3xs text-muted">
+                          {cmd.shortcut}
+                        </span>
+                      )}
+                    </button>
+                    {cmd.hit && <PathActions path={cmd.hit.path} className="pr-2" />}
+                  </div>
+                </React.Fragment>
               );
             })
           ) : (
             <div className="py-8 text-center text-xs text-muted">
-              Nothing found for &ldquo;{query}&rdquo;
+              {isSearching ? 'Searching your last scan' : <>Nothing found for &ldquo;{term}&rdquo;</>}
             </div>
           )}
         </div>
 
         {/* Footer info */}
         <div className="px-4 py-2.5 border-t border-border flex items-center justify-between text-2xs text-muted">
-          <span>↑ ↓ to move</span>
-          <span>Enter to open</span>
+          <span>{isSearching && filtered.length > 0 ? 'Searching your last scan' : '↑ ↓ to move'}</span>
+          <span>
+            {filtered[selectedIndex]?.hit && !filtered[selectedIndex].hit.isDirectory
+              ? `Enter to show in ${FILE_MANAGER}`
+              : 'Enter to open'}
+          </span>
         </div>
       </div>
     </div>

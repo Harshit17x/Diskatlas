@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { PathActions } from '../common/PathActions';
 import { Card } from '../common/Card';
 import { categoryColor, categoryLabel } from '../../utils/categories';
 import { Badge } from '../common/Badge';
@@ -149,7 +150,10 @@ export const StorageAnalyticsDashboard: React.FC = () => {
               {analyticsData.largestDirectories.map((dir) => (
                 <tr key={dir.path} className="hover:bg-elevated/40 tabular-nums">
                   <td className="px-3 py-2 text-primary font-sans font-medium truncate max-w-sm" title={dir.path}>
-                    {dir.path}
+                    <span className="flex items-center gap-1">
+                      <span className="truncate">{dir.path}</span>
+                      <PathActions path={dir.path} />
+                    </span>
                   </td>
                   <td className="px-3 py-2 text-secondary">{formatNumber(dir.fileCount)}</td>
                   <td className="px-3 py-2 text-muted">{formatNumber(dir.dirCount)}</td>

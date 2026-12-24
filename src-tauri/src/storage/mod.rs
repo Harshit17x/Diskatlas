@@ -3,6 +3,9 @@ pub mod migrator;
 
 pub use connection::DbPool;
 
+/// Smallest folder remembered once a newer scan replaces its scan.
+pub const FOLDER_HISTORY_MIN_BYTES: i64 = 5_000_000;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 use crate::error::{AppError, Result};

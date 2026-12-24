@@ -7,6 +7,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { useState } from 'react';
+import { PathActions } from './PathActions';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
 const ROWS_PER_STEP = 100;
@@ -16,6 +17,8 @@ interface DataTableProps<TData, TValue> {
   data: TData[];
   emptyMessage?: string;
   onRowClick?: (row: TData) => void;
+  /** Adds buttons to show the row's file in Finder and copy its path. */
+  getPath?: (row: TData) => string;
 }
 
 export function DataTable<TData, TValue>({
@@ -23,6 +26,7 @@ export function DataTable<TData, TValue>({
   data,
   emptyMessage = 'No items found',
   onRowClick,
+  getPath,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
@@ -76,6 +80,7 @@ export function DataTable<TData, TValue>({
                     </th>
                   );
                 })}
+                {getPath && <th className="w-px" aria-label="File actions" />}
               </tr>
             ))}
           </thead>
@@ -94,12 +99,17 @@ export function DataTable<TData, TValue>({
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
+                  {getPath && (
+                    <td className="w-px whitespace-nowrap pr-3">
+                      <PathActions path={getPath(row.original)} />
+                    </td>
+                  )}
                 </tr>
               ))
             ) : (
               <tr>
                 <td
-                  colSpan={columns.length}
+                  colSpan={columns.length + (getPath ? 1 : 0)}
                   className="px-4 py-10 text-center text-muted font-sans text-xs"
                 >
                   {emptyMessage}

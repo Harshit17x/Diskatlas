@@ -129,5 +129,17 @@ pub struct ScanComparisonResult {
     pub added_files_sample: Vec<ScanFileItem>,
     pub removed_files_sample: Vec<ScanFileItem>,
     pub modified_files_sample: Vec<FileModifiedItem>,
+    /// False when an older scan kept only its totals, so there is nothing to compare.
+    pub folders_comparable: bool,
+    pub files_comparable: bool,
+}
+
+/// Folders that grew or shrank between the latest scan and the one before it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderChanges {
+    pub previous_scan_at: String,
+    pub size_delta_bytes: i64,
+    pub folders: Vec<DirectoryDeltaItem>,
 }
 

@@ -5,6 +5,7 @@ use crate::models::cleanup::{
     CleanupAuditQuery, CleanupAuditResponse, CleanupPlan, ExecuteCleanupRequest,
     ExecuteCleanupResponse, ExecuteDirectCleanupRequest, QuickSweepReport,
 };
+use crate::services::activity::UserActivity;
 use crate::services::cleanup::quick_sweep::QuickSweepService;
 use crate::services::cleanup::CleanupService;
 use crate::storage::DbPool;
@@ -52,7 +53,7 @@ pub async fn get_cleanup_audit_history(
 
 #[tauri::command]
 pub async fn run_quick_sweep() -> Result<QuickSweepReport> {
-    tokio::task::spawn_blocking(QuickSweepService::run_quick_sweep)
+    tokio::task::spawn_blocking(|| UserActivity::during("Finding files to clean up", QuickSweepService::run_quick_sweep))
         .await
         .map_err(|e| AppError::System(format!("Quick sweep task failed: {}", e)))?
 }

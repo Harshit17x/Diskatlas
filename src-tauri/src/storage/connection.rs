@@ -7,6 +7,9 @@ use tracing::{info, warn};
 use crate::error::{AppError, Result};
 use crate::models::database::{DatabaseIntegrityReport, DatabaseMaintenanceReport};
 
+const CHECKPOINT_ATTEMPTS: u32 = 20;
+const CHECKPOINT_RETRY_DELAY: Duration = Duration::from_millis(500);
+
 pub struct ActiveScanGuard {
     active_scans: Arc<AtomicUsize>,
 }
@@ -181,14 +184,27 @@ impl DbPool {
         (db_size, wal_size)
     }
 
-    /// Truncates the SQLite Write-Ahead Log back into the main database file.
-    pub fn checkpoint_wal(&self) -> Result<()> {
+    /// Moves the write-ahead log into the database file and empties it, which is also what gives
+    /// freed pages back to the disk. SQLite skips this without an error while anything is reading,
+    /// so it is tried again until the readers are done. Returns whether it worked.
+    pub fn checkpoint_wal(&self) -> Result<bool> {
         if self.is_memory {
-            return Ok(());
+            return Ok(true);
         }
-        let conn = self.lock_conn();
-        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
-        Ok(())
+        for attempt in 0..CHECKPOINT_ATTEMPTS {
+            if attempt > 0 {
+                // Without the lock, so other writes are not held up meanwhile.
+                std::thread::sleep(CHECKPOINT_RETRY_DELAY);
+            }
+            let busy: i64 = self
+                .lock_conn()
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |r| r.get(0))?;
+            if busy == 0 {
+                return Ok(true);
+            }
+        }
+        warn!("The write-ahead log could not be emptied because the database stayed in use");
+        Ok(false)
     }
 
     /// Runs `PRAGMA integrity_check` and returns size/status diagnostics.
@@ -694,6 +710,22 @@ impl DbPool {
         }
     }
 
+    /// Copies the larger folders of a finished scan to `folder_history` before its tree goes.
+    /// Does nothing the second time, when only part of the tree may be left.
+    fn keep_folder_history(&self, session_id: &str) -> Result<()> {
+        self.lock_conn().execute(
+            "INSERT INTO folder_history (session_id, path, total_size_bytes)
+             SELECT d.session_id, d.path, MAX(d.total_size_bytes)
+             FROM directories d JOIN scan_sessions s ON s.id = d.session_id
+             WHERE d.session_id = ?1 AND d.total_size_bytes >= ?2
+               AND s.status IN ('completed', 'completedWithErrors', 'completed_with_errors')
+               AND NOT EXISTS (SELECT 1 FROM folder_history WHERE session_id = ?1)
+             GROUP BY d.path",
+            rusqlite::params![session_id, super::FOLDER_HISTORY_MIN_BYTES],
+        )?;
+        Ok(())
+    }
+
     /// Removes heavy row-level scan data for a single session while preserving its
     /// `scan_sessions`, `category_summaries`, and `storage_snapshots` history records.
     pub fn prune_session_heavy_data(&self, session_id: &str) -> Result<()> {
@@ -706,6 +738,7 @@ impl DbPool {
         session_id: &str,
         yield_for_scan: bool,
     ) -> Result<bool> {
+        self.keep_folder_history(session_id)?;
         if !self.delete_rows_in_chunks("files", session_id, yield_for_scan)? {
             return Ok(false);
         }
@@ -740,6 +773,16 @@ impl DbPool {
     /// Reclaims unused SQLite freelist pages and truncates the WAL journal back to 0 bytes.
     pub fn reclaim_free_pages(&self, allow_one_time_full_vacuum: bool) -> Result<u64> {
         self.reclaim_free_pages_internal(allow_one_time_full_vacuum, false, None)
+    }
+
+    /// Does the same without making the caller wait.
+    pub fn reclaim_free_pages_later(&self) {
+        let pool = self.clone();
+        std::thread::spawn(move || {
+            if let Err(err) = pool.reclaim_free_pages(false) {
+                warn!("Could not reclaim unused database space: {}", err);
+            }
+        });
     }
 
     fn reclaim_free_pages_internal(
@@ -783,13 +826,7 @@ impl DbPool {
                         Self::release_free_pages(&conn, 4096)?;
                         let remaining: i64 =
                             conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap_or(0);
-                        if remaining > 0 {
-                            keep_incremental_stepping = true;
-                        } else {
-                            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
-                        }
-                    } else {
-                        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+                        keep_incremental_stepping = remaining > 0;
                     }
                 } else if allow_one_time_full_vacuum
                     && freelist > 0
@@ -805,11 +842,8 @@ impl DbPool {
                     conn.execute_batch(
                         "PRAGMA wal_checkpoint(TRUNCATE);
                          PRAGMA auto_vacuum = INCREMENTAL;
-                         VACUUM;
-                         PRAGMA wal_checkpoint(TRUNCATE);",
+                         VACUUM;",
                     )?;
-                } else {
-                    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
                 }
             }
 
@@ -817,6 +851,10 @@ impl DbPool {
                 break;
             }
             std::thread::sleep(Duration::from_millis(2));
+        }
+
+        if !(yield_for_scan && self.is_scan_active()) {
+            self.checkpoint_wal()?;
         }
 
         let (curr_db, curr_wal) = self.file_sizes();
@@ -996,6 +1034,36 @@ mod tests {
     }
 
     #[test]
+    fn test_checkpoint_waits_for_a_reader_to_finish() {
+        let dir = TempTestDir::new("diskatlas_checkpoint");
+        let pool = DbPool::new(&dir.0.join("wal.db")).unwrap();
+        pool.lock_conn().busy_timeout(Duration::ZERO).unwrap();
+        pool.lock_conn().execute_batch("CREATE TABLE t (n INTEGER);").unwrap();
+
+        let (reading, started) = std::sync::mpsc::channel();
+        let reader = {
+            let pool = pool.clone();
+            std::thread::spawn(move || {
+                pool.with_read_conn(|conn| {
+                    conn.execute_batch("BEGIN;")?;
+                    let _: i64 = conn.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))?;
+                    reading.send(()).unwrap();
+                    std::thread::sleep(CHECKPOINT_RETRY_DELAY / 2);
+                    Ok(())
+                })
+                .unwrap();
+            })
+        };
+        started.recv().unwrap();
+        pool.lock_conn().execute_batch("INSERT INTO t VALUES (1);").unwrap();
+        assert!(pool.file_sizes().1 > 0);
+
+        assert!(pool.checkpoint_wal().unwrap());
+        assert_eq!(pool.file_sizes().1, 0);
+        reader.join().unwrap();
+    }
+
+    #[test]
     fn test_release_free_pages_frees_the_whole_batch() {
         let dir = TempTestDir::new("diskatlas_release_pages");
         let pool = DbPool::new(&dir.0.join("pages.db")).unwrap();
@@ -1029,7 +1097,7 @@ mod tests {
         {
             let mut conn = pool.lock_conn();
             let version = Migrator::run(&mut conn).unwrap();
-            assert_eq!(version, 13);
+            assert_eq!(version, 14);
         }
 
         pool.run_startup_maintenance().unwrap();
@@ -1108,7 +1176,7 @@ mod tests {
         let pool = DbPool::new(&db_path).unwrap();
         {
             let mut conn = pool.lock_conn();
-            assert_eq!(Migrator::run(&mut conn).unwrap(), 13);
+            assert_eq!(Migrator::run(&mut conn).unwrap(), 14);
             DbPool::ensure_directories_unique_index(&conn).unwrap();
 
             conn.execute(
@@ -1146,7 +1214,7 @@ mod tests {
             let mut conn = pool.lock_conn();
             let auto_vac: i64 = conn.query_row("PRAGMA auto_vacuum;", [], |r| r.get(0)).unwrap();
             assert_eq!(auto_vac, 2, "New DBs should default to INCREMENTAL auto_vacuum");
-            assert_eq!(Migrator::run(&mut conn).unwrap(), 13);
+            assert_eq!(Migrator::run(&mut conn).unwrap(), 14);
 
             conn.execute(
                 "INSERT INTO drives (id, label, mount_point, filesystem, total_bytes, available_bytes)

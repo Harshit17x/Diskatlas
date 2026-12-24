@@ -254,6 +254,9 @@ export interface ScanComparisonResult {
   addedFilesSample: ScanFileItem[];
   removedFilesSample: ScanFileItem[];
   modifiedFilesSample: FileModifiedItem[];
+  /** False when an older scan kept only its totals. */
+  foldersComparable: boolean;
+  filesComparable: boolean;
 }
 
 export type StorageCategoryKey =
@@ -869,6 +872,24 @@ export interface ApplicationsInventoryReport {
   scanDurationMillis: number;
 }
 
+export interface SearchHit {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  category: string | null;
+}
 
+export interface ExportResult {
+  path: string;
+  folders: number;
+  files: number;
+}
 
+export interface FolderChanges {
+  previousScanAt: string;
+  sizeDeltaBytes: number;
+  folders: DirectoryDeltaItem[];
+}
 
+export type DiskAccessState = 'full' | 'limited' | 'unknown';

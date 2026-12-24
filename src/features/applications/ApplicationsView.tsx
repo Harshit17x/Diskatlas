@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { PermissionHint } from '../../components/common/PermissionHint';
 import { Card } from '../../components/common/Card';
@@ -36,6 +37,9 @@ import {
 
 // Measuring every app takes a while, so reopening this page shows the previous result meanwhile.
 let lastInventory: ApplicationsInventoryReport | null = null;
+
+/** Clearing less than this is not worth a button. */
+const MIN_CACHE_BYTES = 1_000_000;
 
 export const ApplicationsView: React.FC = () => {
   const { activeProfile, isLoading, fetchAnalysis, runClassification } = useAnalysisStore();
@@ -437,7 +441,7 @@ export const ApplicationsView: React.FC = () => {
                         </div>
                       </div>
 
-                      {app.cacheSizeBytes > 0 && (
+                      {app.cacheSizeBytes >= MIN_CACHE_BYTES && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -464,8 +468,9 @@ export const ApplicationsView: React.FC = () => {
                   {isExpanded && (
                     <div className="pt-2 mt-2 border-t border-border/50 space-y-1.5 text-2xs">
                       <div className="flex justify-between tabular-nums text-secondary px-2 py-1 bg-elevated/60 rounded">
-                        <span className="truncate" title={app.appPath}>
-                          {app.appPath}
+                        <span className="flex min-w-0 items-center gap-1">
+                          <span className="truncate" title={app.appPath}>{app.appPath}</span>
+                          <PathActions path={app.appPath} />
                         </span>
                         <span className="font-semibold text-primary ml-2 shrink-0">
                           {formatBytes(app.bundleSizeBytes)}
@@ -486,6 +491,7 @@ export const ApplicationsView: React.FC = () => {
                                 {p.kind}
                               </Badge>
                               <span className="truncate">{p.path}</span>
+                              <PathActions path={p.path} />
                             </span>
                             <span className="font-semibold text-accent ml-2 shrink-0">
                               {formatBytes(p.sizeBytes)}
@@ -543,8 +549,9 @@ export const ApplicationsView: React.FC = () => {
                               {formatBytes(item.sizeBytes)}
                             </span>
                           </div>
-                          <div className="tabular-nums text-2xs text-secondary truncate" title={item.path}>
-                            {item.path}
+                          <div className="flex items-center gap-1 tabular-nums text-2xs text-secondary">
+                            <span className="truncate" title={item.path}>{item.path}</span>
+                            <PathActions path={item.path} />
                           </div>
                           <div className="text-2xs text-muted">{item.reason}</div>
                         </div>

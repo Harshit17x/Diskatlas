@@ -257,9 +257,7 @@ impl ScanEngine {
             error_count,
         )?;
 
-        if let Err(err) = db_pool.reclaim_free_pages(false) {
-            warn!("Cancelled scan WAL checkpoint / reclaim failed: {}", err);
-        }
+        db_pool.reclaim_free_pages_later();
 
         let duration_millis = start_time.elapsed().as_millis() as u64;
         if let Ok(mut p) = progress.lock() {
@@ -301,6 +299,7 @@ impl ScanEngine {
         db_pool: DbPool,
         app_handle: Option<AppHandle>,
     ) -> Result<ScanSummary> {
+        let _activity = crate::services::activity::UserActivity::begin("Scanning");
         let start_time = Instant::now();
         info!(
             "Starting scan session '{}' on path: {}",
@@ -1189,7 +1188,6 @@ impl ScanEngine {
             }
             Err(err) => {
                 warn!("Post-scan retention/reclaim failed: {}", err);
-                let _ = db_pool.checkpoint_wal();
             }
         }
 
