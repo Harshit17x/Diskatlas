@@ -303,7 +303,8 @@ impl VisualizationService {
         // Fallback: If classification_summaries is empty, aggregate directly from files table.
         // The expression is repeated in GROUP BY rather than relying on the `cat` alias so
         // the grouping can never be bound to the `files.category` column by mistake.
-        if category_distribution.is_empty() {
+        let has_summaries = !category_distribution.is_empty();
+        if !has_summaries {
             let mut fallback_stmt = conn.prepare(
                 "SELECT category, SUM(file_count), SUM(total_bytes)
                  FROM file_rollup
@@ -404,14 +405,16 @@ impl VisualizationService {
             .collect();
 
         // 4. Application Storage Breakdown
-        let mut app_stmt = conn.prepare(
+        // The summaries hold the same totals; `file_rollup` re-reads every folder and takes seconds.
+        let app_source = if has_summaries { "classification_summaries" } else { "file_rollup" };
+        let mut app_stmt = conn.prepare(&format!(
             "SELECT app_name, SUM(file_count) as cnt, COALESCE(SUM(total_bytes), 0) as bytes
-             FROM file_rollup
+             FROM {app_source}
              WHERE session_id = ?1 AND app_name IS NOT NULL AND app_name != ''
              GROUP BY app_name
              ORDER BY bytes DESC
              LIMIT 15"
-        )?;
+        ))?;
 
         let application_storage: Vec<AppStorageItem> = app_stmt
             .query_map([&sid], |row| {

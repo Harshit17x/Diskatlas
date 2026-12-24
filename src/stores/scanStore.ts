@@ -288,14 +288,8 @@ export const useScanStore = create<ScanState>((set, get) => ({
               });
             } else if (p.status === 'cancelled') {
               cancelledSessionIds.add(p.sessionId);
-              set((s) => ({
-                isScanning: false,
-                isPaused: false,
-                activeSessionId:
-                  p.filesScanned === 0 && s.activeSessionId === p.sessionId
-                    ? null
-                    : s.activeSessionId,
-              }));
+              // An unfinished scan has no usable totals, so views fall back to the last complete one.
+              set({ isScanning: false, isPaused: false, activeSessionId: null });
             }
           }
         }
@@ -342,17 +336,11 @@ export const useScanStore = create<ScanState>((set, get) => ({
   cancelScan: async () => {
     stopPolling();
     stopElapsedTimer();
-    const { activeSessionId, progress } = get();
+    const { activeSessionId } = get();
     if (!activeSessionId) return;
 
     cancelledSessionIds.add(activeSessionId);
-    const scannedCount = progress?.filesScanned ?? 0;
-
-    set({
-      isScanning: false,
-      isPaused: false,
-      activeSessionId: scannedCount === 0 ? null : activeSessionId,
-    });
+    set({ isScanning: false, isPaused: false, activeSessionId: null });
 
     await safeInvoke('cancel_scan', { sessionId: activeSessionId });
   },
@@ -488,19 +476,8 @@ export const useScanStore = create<ScanState>((set, get) => ({
           isScanning: false,
           isPaused: false,
           activeSessionId:
-            summary.totalFiles > 0
-              ? summary.sessionId
-              : state.activeSessionId === summary.sessionId
-              ? null
-              : state.activeSessionId,
+            state.activeSessionId === summary.sessionId ? null : state.activeSessionId,
         }));
-
-        if (summary.totalFiles > 0) {
-          get().fetchScanFiles(summary.sessionId, 1, 50, undefined, 'size', true);
-          import('./visualizationStore').then(({ useVisualizationStore }) => {
-            useVisualizationStore.getState().fetchAnalytics(summary.sessionId);
-          });
-        }
       });
 
       unlistenError = await listen<string>('scan://error', (event) => {

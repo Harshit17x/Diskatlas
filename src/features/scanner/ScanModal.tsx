@@ -308,7 +308,7 @@ export const ScanModal: React.FC = () => {
               <div className="p-2 bg-accent/5 border border-accent/20 rounded text-[11px] text-secondary flex items-start gap-1.5 mt-1">
                 <span className="text-accent font-bold">Tip:</span>
                 <span>
-                  Scanning <strong>~</strong> (Home) is 10x faster and captures 95% of reclaimable space (caches, node_modules, build artifacts). Whole-drive (<strong>/</strong>) scanning requires macOS Full Disk Access to avoid system permissions skips.
+                  Most caches, dependencies and build output live in your home folder (<strong>~</strong>), and scanning only that is quicker. macOS hides some folders until you allow DiskAtlas in System Settings → Privacy &amp; Security → Full Disk Access.
                 </span>
               </div>
             )}

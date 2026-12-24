@@ -14,7 +14,12 @@ export function resolvePreferredSessionId(explicitSessionId?: string | null): st
   }
 
   const scanState = useScanStore.getState();
-  if (scanState.activeSessionId && scanState.activeSessionId !== 'starting') {
+  // While a scan is running its totals are incomplete, so keep showing the last complete one.
+  if (
+    scanState.activeSessionId &&
+    scanState.activeSessionId !== 'starting' &&
+    !scanState.isScanning
+  ) {
     return scanState.activeSessionId;
   }
   if (scanState.summary?.sessionId) {

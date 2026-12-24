@@ -86,6 +86,17 @@ export const DashboardView: React.FC = () => {
     ? [{ name: 'Used Storage', bytes: totalUsed, percent: overallPercent, color: '#3b82f6' }]
     : [];
 
+  // macOS system volumes, snapshots and protected folders use space a scan cannot read.
+  const unscannedBytes = totalUsed - rawSegments.reduce((sum, s) => sum + s.bytes, 0);
+  if (hasScannedData && totalCapacity > 0 && unscannedBytes > totalCapacity * 0.001) {
+    rawSegments.push({
+      name: 'Not scanned',
+      bytes: unscannedBytes,
+      percent: (unscannedBytes / totalCapacity) * 100,
+      color: '#94a3b8',
+    });
+  }
+
   const freePercent = totalCapacity > 0 && totalAvailable > 0 ? (totalAvailable / totalCapacity) * 100 : 0;
   const usedSegmentsTotal = rawSegments.reduce((sum, s) => sum + s.percent, 0);
   const maxUsedBudget = Math.max(0, 100 - freePercent);
