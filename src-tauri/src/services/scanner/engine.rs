@@ -1477,13 +1477,14 @@ impl ScanEngine {
             }
         }
 
-        // Flush rolled up directories into database in chunks
+        // Insert in path order: random order touches a different index page for every row, which
+        // dominated the scan time on disks with hundreds of thousands of directories.
         let mut rolled_up: Vec<RawDirItem> = dir_map.drain().map(|(_, v)| v).collect();
-        for chunk in rolled_up.chunks_mut(batch_size) {
-            let mut chunk_vec = chunk.to_vec();
-            let mut empty_files = Vec::new();
-            let mut empty_errors = Vec::new();
-            Self::flush_batches(db_pool, session_id, &mut empty_files, &mut chunk_vec, &mut empty_errors)?;
+        rolled_up.sort_unstable_by(|a, b| b.path.cmp(&a.path));
+        while !rolled_up.is_empty() {
+            let mut chunk = rolled_up.split_off(rolled_up.len().saturating_sub(batch_size.max(1)));
+            chunk.reverse();
+            Self::flush_batches(db_pool, session_id, &mut Vec::new(), &mut chunk, &mut Vec::new())?;
         }
 
         Ok(())

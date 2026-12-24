@@ -151,6 +151,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
     scanStartTime = Date.now();
     stopElapsedTimer();
     stopPolling();
+    cancelledSessionIds.delete('starting');
 
     set({
       activeSessionId: 'starting',
@@ -188,17 +189,21 @@ export const useScanStore = create<ScanState>((set, get) => ({
       }
     }, 100);
 
-    console.log('[DiskAtlas] Invoking start_scan IPC...', { finalPath, finalDriveId });
     const res = await safeInvoke<string>('start_scan', {
       path: finalPath,
       driveId: finalDriveId,
       exclusions: state.exclusions.length > 0 ? state.exclusions : null,
     });
-    console.log('[DiskAtlas] start_scan response:', res);
 
     if (res.ok) {
       const sessionId = res.data;
-      console.log('[DiskAtlas] Session started successfully:', sessionId);
+      // Cancel was pressed before the backend returned an id: stop the real session now.
+      if (cancelledSessionIds.has('starting')) {
+        cancelledSessionIds.add(sessionId);
+        set({ activeSessionId: null, isScanning: false, isPaused: false });
+        await safeInvoke('cancel_scan', { sessionId });
+        return null;
+      }
       set((s) => ({
         activeSessionId: sessionId,
         progress: s.progress
