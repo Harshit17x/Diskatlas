@@ -12,7 +12,10 @@
   "app": {
     "windows": [
       {
-        "title": "DiskAtlas - Storage Intelligence",
+        "title": "DiskAtlas",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 28 },
         "width": 1280,
         "height": 840,
         "minWidth": 960,
@@ -37,9 +40,9 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "shortDescription": "Premium Local-First Storage Intelligence Desktop App",
-    "longDescription": "DiskAtlas is an ultra-fast, local-first disk intelligence desktop application engineered with Tauri 2, Rust, React 19, and SQLite. It provides deep filesystem analytics, developer storage profiling, duplicate discovery, and safe reversible cleanup without remote telemetry.",
-    "copyright": "Copyright © 2026 Harshit Bisht. All rights reserved.",
+    "shortDescription": "See what is using your disk, and clean it up safely",
+    "longDescription": "DiskAtlas shows what is using the space on your drives, finds build output, caches and duplicates, and moves what you choose to the Trash. Everything stays on your computer.",
+    "copyright": "Copyright © 2026 Harshit Bisht. MIT licence.",
     "macOS": {
       "minimumSystemVersion": "11.0"
     },

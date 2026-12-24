@@ -1,7 +1,7 @@
 [package]
 name = "diskatlas"
 version = "1.0.0"
-description = "DiskAtlas - Premium Storage Intelligence Application"
+description = "See what is using your disk, and clean it up safely"
 authors = ["Harshit Bisht"]
 edition = "2021"
 license = "MIT"
