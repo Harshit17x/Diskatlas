@@ -1,6 +1,6 @@
 [package]
 name = "diskatlas"
-version = "1.0.0"
+version = "1.1.0"
 description = "See what is using your disk, and clean it up safely"
 authors = ["Harshit Bisht"]
 edition = "2021"
