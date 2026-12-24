@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  interface:
+    name: Interface
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  engine:
+    name: Engine (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Tauri needs the folder to exist when it compiles.
+      - run: mkdir -p dist
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
