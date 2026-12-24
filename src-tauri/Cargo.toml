@@ -10,7 +10,8 @@ readme = "../README.md"
 
 [lib]
 name = "diskatlas_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only: "staticlib"/"cdylib" are needed solely for iOS/Android builds.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -38,4 +39,10 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# Keep `target/` small: backtraces still show file and line for our own code,
+# while dependencies carry no debug info at all.
+[profile.dev]
+debug = "line-tables-only"
 
+[profile.dev.package."*"]
+debug = false
