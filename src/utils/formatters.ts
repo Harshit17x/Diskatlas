@@ -23,6 +23,18 @@ export function formatBytes(bytes: number, decimals: number = 2): string {
 }
 
 /**
+ * Formats a database timestamp in the user's own time zone. SQLite stores UTC, sometimes
+ * without saying so.
+ */
+export function formatTimestamp(value: string | null | undefined): string {
+  if (!value) return '—';
+  const iso = value.trim().replace(' ', 'T');
+  const date = new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/**
  * Formats a percentage number with 1 decimal place (e.g., "78.4%")
  */
 export function formatPercent(percent: number): string {

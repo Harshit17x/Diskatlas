@@ -32,12 +32,15 @@ import {
   ChevronRight,
 } from 'lucide-react';
 
+// Measuring every app takes a while, so reopening this page shows the previous result meanwhile.
+let lastInventory: ApplicationsInventoryReport | null = null;
+
 export const ApplicationsView: React.FC = () => {
   const { activeProfile, isLoading, fetchAnalysis, runClassification } = useAnalysisStore();
   const { sessionsPage, fetchSessions } = useHistoryStore();
   const { openDirectCleanupConfirmation } = useCleanupStore();
 
-  const [inventory, setInventory] = useState<ApplicationsInventoryReport | null>(null);
+  const [inventory, setInventory] = useState<ApplicationsInventoryReport | null>(lastInventory);
   const [loadingInventory, setLoadingInventory] = useState(false);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('installed');
@@ -50,6 +53,7 @@ export const ApplicationsView: React.FC = () => {
     setInventoryError(null);
     const res = await safeInvoke<ApplicationsInventoryReport>('inspect_installed_applications');
     if (res.ok) {
+      lastInventory = res.data;
       setInventory(res.data);
       setSelectedLeftoverIds(new Set());
     } else {
@@ -322,30 +326,30 @@ export const ApplicationsView: React.FC = () => {
         <Card padding="md">
           <span className="text-[11px] text-muted uppercase font-semibold">Installed User Apps</span>
           <div className="text-xl font-bold font-mono text-primary mt-1">
-            {inventory ? inventory.apps.length : classifiedApps.length}
+            {inventory ? inventory.apps.length : '—'}
           </div>
           <span className="text-[11px] text-muted">
-            {inventory ? `Scanned in ${(inventory.scanDurationMillis / 1000).toFixed(2)}s` : 'Bundles discovered'}
+            {inventory ? `Scanned in ${(inventory.scanDurationMillis / 1000).toFixed(2)}s` : 'Measuring…'}
           </span>
         </Card>
         <Card padding="md">
           <span className="text-[11px] text-accent uppercase font-semibold">App Bundles Size</span>
           <div className="text-xl font-bold font-mono text-accent mt-1">
-            {formatBytes(inventory?.totalAppsBytes ?? classifiedApps.reduce((a, b) => a + b.totalBytes, 0))}
+            {inventory ? formatBytes(inventory.totalAppsBytes) : '—'}
           </div>
           <span className="text-[11px] text-muted">.app binaries &amp; frameworks</span>
         </Card>
         <Card padding="md">
           <span className="text-[11px] text-muted uppercase font-semibold">Library Support &amp; Caches</span>
           <div className="text-xl font-bold font-mono text-primary mt-1">
-            {formatBytes(inventory?.totalSupportBytes ?? 0)}
+            {inventory ? formatBytes(inventory.totalSupportBytes) : '—'}
           </div>
           <span className="text-[11px] text-muted">Caches, containers &amp; support</span>
         </Card>
         <Card padding="md">
           <span className="text-[11px] text-warning uppercase font-semibold">Orphaned Leftovers</span>
           <div className="text-xl font-bold font-mono text-warning mt-1">
-            {formatBytes(inventory?.totalLeftoversBytes ?? 0)}
+            {inventory ? formatBytes(inventory.totalLeftoversBytes) : '—'}
           </div>
           <span className="text-[11px] text-muted">
             {inventory?.leftovers.length ?? 0} uninstalled app remnants

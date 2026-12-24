@@ -15,7 +15,7 @@ import { useCleanupStore } from '../../stores/cleanupStore';
 import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
 import { useUIStore } from '../../stores/uiStore';
-import { formatBytes } from '../../utils/formatters';
+import { formatBytes, formatTimestamp } from '../../utils/formatters';
 import { CleanupConfirmationModal } from '../../components/cleanup/CleanupConfirmationModal';
 import { CleanupResultsBanner } from '../../components/cleanup/CleanupResultsBanner';
 import {
@@ -306,7 +306,7 @@ export const CleanupCenterView: React.FC = () => {
       accessorKey: 'createdAt',
       header: 'Timestamp',
       cell: ({ getValue }) => (
-        <span className="font-mono text-secondary text-xs">{String(getValue())}</span>
+        <span className="font-mono text-secondary text-xs">{formatTimestamp(String(getValue()))}</span>
       ),
     },
     {

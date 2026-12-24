@@ -494,7 +494,7 @@ impl IntelligenceService {
                     size_bytes,
                     category: category.unwrap_or_else(|| "videos".to_string()),
                     group: RecommendationGroup::MoveOrArchive,
-                    risk_level: RiskLevel::Low,
+                    risk_level: RiskLevel::Moderate,
                     reason: format!(
                         "Very large high-definition video archive ({}) occupying primary SSD space{}.",
                         name,
@@ -706,7 +706,7 @@ impl IntelligenceService {
                     id: "finding-safe-reclaim".to_string(),
                     title: "Immediate Reclaimable Storage Identified".to_string(),
                     description: format!(
-                        "Discovered {} low-risk candidates (stale installers, compilation outputs, exact duplicate copies) taking {}.",
+                        "Discovered {} items that can be downloaded or built again (old installers, build output, unused dependencies) taking {}.",
                         dup_summary.count,
                         format_bytes_internal(dup_summary.recoverable_bytes)
                     ),
@@ -936,12 +936,13 @@ impl IntelligenceService {
 }
 
 fn format_bytes_internal(bytes: i64) -> String {
-    if bytes >= 1073741824 {
-        format!("{:.2} GB", bytes as f64 / 1073741824.0)
-    } else if bytes >= 1048576 {
-        format!("{:.1} MB", bytes as f64 / 1048576.0)
+    // Decimal units, matching the interface and macOS Finder.
+    if bytes >= 1_000_000_000 {
+        format!("{:.2} GB", bytes as f64 / 1e9)
+    } else if bytes >= 1_000_000 {
+        format!("{:.1} MB", bytes as f64 / 1e6)
     } else {
-        format!("{} KB", bytes / 1024)
+        format!("{} KB", bytes / 1000)
     }
 }
 

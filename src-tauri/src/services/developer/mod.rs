@@ -94,6 +94,23 @@ fn is_inside_dependency_or_cache_tree(path: &str) -> bool {
         || contains_segment_ci(path, ".git")
 }
 
+/// A stray `package.json` or a dotfiles repository in the home folder must not turn everything the
+/// user owns into one giant "project".
+fn is_general_purpose_folder(path: &str) -> bool {
+    let segments: Vec<&str> = path.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    let skip_drive = usize::from(segments.first().is_some_and(|s| s.ends_with(':')));
+    match &segments[skip_drive..] {
+        [] => true,
+        [users] | [users, _] => users.eq_ignore_ascii_case("users") || *users == "home",
+        [users, _, folder] => {
+            (users.eq_ignore_ascii_case("users") || *users == "home")
+                && ["desktop", "documents", "downloads", "library"]
+                    .contains(&folder.to_ascii_lowercase().as_str())
+        }
+        _ => false,
+    }
+}
+
 impl DeveloperService {
     /// Returns developer storage profile for a session, serving cached DB results when already
     /// analyzed unless `force_refresh` is true.
@@ -176,7 +193,9 @@ impl DeveloperService {
 
             for m in marker_rows {
                 let (parent_path, name) = m?;
-                if !is_inside_dependency_or_cache_tree(&parent_path) {
+                if !is_inside_dependency_or_cache_tree(&parent_path)
+                    && !is_general_purpose_folder(&parent_path)
+                {
                     roots.entry(parent_path).or_default().push(name);
                 }
             }
@@ -192,7 +211,9 @@ impl DeveloperService {
             let git_rows = git_stmt.query_map([&sid], |row| row.get::<_, String>(0))?;
             for g in git_rows {
                 let repo_root = g?;
-                if !is_inside_dependency_or_cache_tree(&repo_root) {
+                if !is_inside_dependency_or_cache_tree(&repo_root)
+                    && !is_general_purpose_folder(&repo_root)
+                {
                     let list = roots.entry(repo_root).or_default();
                     if !list.iter().any(|m| m == ".git") {
                         list.push(".git".to_string());
@@ -743,16 +764,14 @@ impl DeveloperService {
         let num: f64 = num_part.parse().unwrap_or(0.0);
         let unit = unit_part.to_uppercase();
 
-        let multiplier: f64 = if unit.starts_with("TB") || unit.starts_with("TIB") {
-            1024.0 * 1024.0 * 1024.0 * 1024.0
-        } else if unit.starts_with("GB") || unit.starts_with("GIB") {
-            1024.0 * 1024.0 * 1024.0
-        } else if unit.starts_with("MB") || unit.starts_with("MIB") {
-            1024.0 * 1024.0
-        } else if unit.starts_with("KB") || unit.starts_with("KIB") || unit.starts_with('K') {
-            1024.0
-        } else {
-            1.0
+        // Docker prints decimal units (GB = 1000^3); only the "i" forms are binary.
+        let base: f64 = if unit.contains('I') { 1024.0 } else { 1000.0 };
+        let multiplier = match unit.chars().next() {
+            Some('T') => base.powi(4),
+            Some('G') => base.powi(3),
+            Some('M') => base.powi(2),
+            Some('K') => base,
+            _ => 1.0,
         };
 
         (num * multiplier) as u64
@@ -846,12 +865,23 @@ mod tests {
     use crate::storage::migrator::Migrator;
 
     #[test]
+    fn test_home_folder_is_not_a_project() {
+        for path in ["/", "C:\\", "/Users", "/Users/me", "/home/me", "C:\\Users\\me", "/Users/me/Desktop"] {
+            assert!(is_general_purpose_folder(path), "{path}");
+        }
+        for path in ["/Users/me/app", "/Users/me/Desktop/app", "C:\\dev\\app", "/srv/app", "/app"] {
+            assert!(!is_general_purpose_folder(path), "{path}");
+        }
+    }
+
+    #[test]
     fn test_parse_size_bytes() {
         assert_eq!(DeveloperService::parse_size_bytes("0B"), 0);
         assert_eq!(DeveloperService::parse_size_bytes("100B"), 100);
-        assert_eq!(DeveloperService::parse_size_bytes("10KB"), 10240);
-        assert_eq!(DeveloperService::parse_size_bytes("1.5MB"), 1572864);
-        assert_eq!(DeveloperService::parse_size_bytes("2GB"), 2147483648);
+        assert_eq!(DeveloperService::parse_size_bytes("10KB"), 10_000);
+        assert_eq!(DeveloperService::parse_size_bytes("1.5MB"), 1_500_000);
+        assert_eq!(DeveloperService::parse_size_bytes("2GiB"), 2_147_483_648);
+        assert_eq!(DeveloperService::parse_size_bytes("2GB"), 2_000_000_000);
     }
 
     #[test]

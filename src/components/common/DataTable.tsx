@@ -9,6 +9,8 @@ import {
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
+const ROWS_PER_STEP = 100;
+
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
@@ -23,6 +25,7 @@ export function DataTable<TData, TValue>({
   onRowClick,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
 
   const table = useReactTable({
     data,
@@ -32,6 +35,8 @@ export function DataTable<TData, TValue>({
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
+
+  const rows = table.getRowModel().rows;
 
   return (
     <div className="w-full border border-border rounded overflow-hidden bg-panel">
@@ -75,8 +80,8 @@ export function DataTable<TData, TValue>({
             ))}
           </thead>
           <tbody>
-            {table.getRowModel().rows.length > 0 ? (
-              table.getRowModel().rows.map((row) => (
+            {rows.length > 0 ? (
+              rows.slice(0, visibleCount).map((row) => (
                 <tr
                   key={row.id}
                   onClick={() => onRowClick && onRowClick(row.original)}
@@ -104,6 +109,14 @@ export function DataTable<TData, TValue>({
           </tbody>
         </table>
       </div>
+      {rows.length > visibleCount && (
+        <button
+          onClick={() => setVisibleCount((count) => count + ROWS_PER_STEP)}
+          className="w-full px-4 py-2.5 text-xs font-medium text-accent border-t border-border hover:bg-elevated transition-colors"
+        >
+          Show more ({visibleCount} of {rows.length})
+        </button>
+      )}
     </div>
   );
 }

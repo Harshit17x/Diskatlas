@@ -8,7 +8,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { ScanSessionRecord, ScanStatus } from '../../types/bindings';
 import { useHistoryStore } from '../../stores/historyStore';
 import { useDriveStore } from '../../stores/driveStore';
-import { formatBytes, formatNumber } from '../../utils/formatters';
+import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import {
   Camera,
   Clock,
@@ -202,7 +202,7 @@ export const StorageHistoryView: React.FC = () => {
       cell: ({ getValue }) => (
         <div className="flex items-center gap-1.5 text-muted text-xs font-mono">
           <Clock className="w-3 h-3 text-muted shrink-0" />
-          <span>{String(getValue()).replace('T', ' ').slice(0, 19)}</span>
+          <span>{formatTimestamp(String(getValue()))}</span>
         </div>
       ),
     },
