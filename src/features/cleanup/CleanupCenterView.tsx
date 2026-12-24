@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { SessionSelect } from '../../components/common/SessionSelect';
+import { categoryLabel } from '../../utils/categories';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -86,7 +89,7 @@ export const CleanupCenterView: React.FC = () => {
     setSelectedSessionId,
   } = useAdvancedAnalysisStore();
 
-  const { sessionsPage, fetchSessions } = useHistoryStore();
+  const { fetchSessions } = useHistoryStore();
 
   useEffect(() => {
     if (requestedCleanupTab) {
@@ -157,7 +160,7 @@ export const CleanupCenterView: React.FC = () => {
     return selectedCandidates.reduce((acc, c) => acc + c.sizeBytes, 0);
   }, [selectedCandidates]);
 
-  // Forgotten files heuristics table columns
+  // Forgotten files table columns
   const getSignalBadge = (signal: string) => {
     switch (signal) {
       case 'old_download':
@@ -214,7 +217,7 @@ export const CleanupCenterView: React.FC = () => {
       accessorKey: 'ageDays',
       header: 'Untouched Age',
       cell: ({ getValue }) => (
-        <div className="flex items-center gap-1.5 text-secondary font-mono text-xs">
+        <div className="flex items-center gap-1.5 text-secondary tabular-nums text-xs">
           <Clock className="w-3.5 h-3.5 text-muted shrink-0" />
           <span>{Number(getValue())} days</span>
         </div>
@@ -224,7 +227,7 @@ export const CleanupCenterView: React.FC = () => {
       accessorKey: 'sizeBytes',
       header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-semibold text-xs">
+        <span className="tabular-nums text-accent font-semibold text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -234,10 +237,10 @@ export const CleanupCenterView: React.FC = () => {
       header: 'Location & Advisory Note',
       cell: ({ row }) => (
         <div className="space-y-0.5 max-w-md">
-          <span className="font-mono text-secondary text-[11px] truncate block" title={row.original.path}>
+          <span className="tabular-nums text-secondary text-2xs truncate block" title={row.original.path}>
             {row.original.path}
           </span>
-          <span className="text-[10px] text-muted block truncate italic" title={row.original.safetyHeuristic}>
+          <span className="text-3xs text-muted block truncate italic" title={row.original.safetyHeuristic}>
             {row.original.safetyHeuristic}
           </span>
         </div>
@@ -293,7 +296,7 @@ export const CleanupCenterView: React.FC = () => {
       existsOnDisk: item.existsOnDisk,
     }));
     openDirectCleanupConfirmation({
-      title: 'Confirm Quick Sweep Cleanup',
+      title: 'Review quick sweep',
       sessionId: selectedSessionId,
       items: candidates,
       source: 'quick_sweep',
@@ -304,9 +307,9 @@ export const CleanupCenterView: React.FC = () => {
   const auditColumns: ColumnDef<CleanupAuditRecord>[] = [
     {
       accessorKey: 'createdAt',
-      header: 'Timestamp',
+      header: 'Date',
       cell: ({ getValue }) => (
-        <span className="font-mono text-secondary text-xs">{formatTimestamp(String(getValue()))}</span>
+        <span className="tabular-nums text-secondary text-xs">{formatTimestamp(String(getValue()))}</span>
       ),
     },
     {
@@ -315,7 +318,7 @@ export const CleanupCenterView: React.FC = () => {
       cell: ({ row }) => (
         <div className="space-y-0.5 max-w-sm">
           <span className="font-semibold text-primary text-xs block truncate">{row.original.name}</span>
-          <span className="font-mono text-[10px] text-muted block truncate" title={row.original.path}>
+          <span className="tabular-nums text-3xs text-muted block truncate" title={row.original.path}>
             {row.original.path}
           </span>
         </div>
@@ -325,7 +328,7 @@ export const CleanupCenterView: React.FC = () => {
       accessorKey: 'sizeBytes',
       header: 'Reclaimed',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent text-xs font-semibold">
+        <span className="tabular-nums text-accent text-xs font-semibold">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -360,7 +363,7 @@ export const CleanupCenterView: React.FC = () => {
         }
         if (s === 'permission_denied') {
           return (
-            <Badge variant="danger" size="sm" icon={<Lock className="w-3 h-3 text-[#DB6262]" />}>
+            <Badge variant="danger" size="sm" icon={<Lock className="w-3 h-3 text-danger" />}>
               Permission Denied
             </Badge>
           );
@@ -376,7 +379,7 @@ export const CleanupCenterView: React.FC = () => {
       accessorKey: 'isReversible',
       header: 'Reversible',
       cell: ({ getValue }) => (
-        <span className={`text-[11px] font-mono ${getValue() ? 'text-success' : 'text-muted'}`}>
+        <span className={`text-2xs tabular-nums ${getValue() ? 'text-success' : 'text-muted'}`}>
           {getValue() ? 'Yes (Recycle Bin)' : 'No'}
         </span>
       ),
@@ -387,41 +390,25 @@ export const CleanupCenterView: React.FC = () => {
     switch (risk) {
       case 'none':
       case 'low':
-        return <Badge variant="success" size="sm">Low Risk</Badge>;
+        return <Badge variant="success" size="sm">Low risk</Badge>;
       case 'moderate':
-        return <Badge variant="warning" size="sm">Moderate Risk</Badge>;
+        return <Badge variant="warning" size="sm">Medium risk</Badge>;
       case 'high':
       case 'critical':
-        return <Badge variant="danger" size="sm">High Risk</Badge>;
+        return <Badge variant="danger" size="sm">High risk</Badge>;
       default:
         return <Badge variant="neutral" size="sm">{risk}</Badge>;
     }
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 1. Header & Session Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h1 className="text-base font-semibold text-primary">Safe Cleanup Center</h1>
-          <p className="text-xs text-secondary mt-0.5">
-            Transparent, user-controlled storage cleanup with Recycle Bin / Trash protection and audit history
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            value={selectedSessionId || ''}
-            onChange={(e) => handleSessionChange(e.target.value)}
-            className="bg-panel border border-border rounded px-2.5 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
-          >
-            <option value="">Latest Completed Scan</option>
-            {sessionsPage?.items.map((session) => (
-              <option key={session.id} value={session.id}>
-                Session {session.id.slice(0, 8)} ({session.driveId} - {session.status})
-              </option>
-            ))}
-          </select>
+      <PageHeader
+        title="Cleanup Center"
+        description="You choose what goes. Items move to the Trash and every removal is logged."
+      >
+          <SessionSelect value={selectedSessionId} onChange={handleSessionChange} />
 
           <Button
             variant="primary"
@@ -433,7 +420,7 @@ export const CleanupCenterView: React.FC = () => {
             disabled={loadingQuickSweep}
             icon={<Zap className={`w-3.5 h-3.5 ${loadingQuickSweep ? 'animate-pulse' : ''}`} />}
           >
-            {loadingQuickSweep ? 'Sweeping...' : 'Quick Sweep'}
+            {loadingQuickSweep ? 'Sweeping...' : 'Quick sweep'}
           </Button>
           <Button
             variant="ghost"
@@ -446,8 +433,7 @@ export const CleanupCenterView: React.FC = () => {
           >
             Refresh
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       {/* Execution Results Banner */}
       <CleanupResultsBanner />
@@ -455,10 +441,10 @@ export const CleanupCenterView: React.FC = () => {
       {/* 2. Primary Tabs */}
       <Tabs
         tabs={[
-          { id: 'quick_sweep', label: 'Quick Sweep (Fast Caches)', count: quickSweepReport?.totalItems },
-          { id: 'plan', label: 'Scan Cleanup Plan', count: cleanupPlan?.totalItems },
-          { id: 'audit', label: 'Audit History', count: auditTotalItems },
-          { id: 'forgotten', label: 'Forgotten Files', count: forgottenFiles?.totalItems },
+          { id: 'quick_sweep', label: 'Quick sweep', count: quickSweepReport?.totalItems },
+          { id: 'plan', label: 'From last scan', count: cleanupPlan?.totalItems },
+          { id: 'audit', label: 'Removed items', count: auditTotalItems },
+          { id: 'forgotten', label: 'Forgotten files', count: forgottenFiles?.totalItems },
         ]}
         activeTab={activeTab}
         onChange={setActiveTab}
@@ -469,34 +455,34 @@ export const CleanupCenterView: React.FC = () => {
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Card className="p-3">
-              <span className="text-[11px] text-secondary uppercase font-mono">Reclaimable Found</span>
+              <span className="text-2xs text-secondary tabular-nums">Found</span>
               <div className="text-base font-bold text-primary mt-1">
                 {quickSweepReport ? formatBytes(quickSweepReport.totalBytes) : '—'}
               </div>
-              <div className="text-[11px] text-muted font-mono mt-0.5">
+              <div className="text-2xs text-muted tabular-nums mt-0.5">
                 {quickSweepReport ? `Swept in ${(quickSweepReport.durationMillis / 1000).toFixed(2)}s` : 'Read-only scan'}
               </div>
             </Card>
             <Card className="p-3">
-              <span className="text-[11px] text-secondary uppercase font-mono">Safe Caches &amp; Logs</span>
+              <span className="text-2xs text-secondary tabular-nums">Safe to clean up</span>
               <div className="text-base font-bold text-success mt-1">
                 {quickSweepReport ? formatBytes(quickSweepReport.safeBytes) : '—'}
               </div>
-              <div className="text-[11px] text-muted mt-0.5">Regenerable caches</div>
+              <div className="text-2xs text-muted mt-0.5">Can be created again</div>
             </Card>
             <Card className="p-3">
-              <span className="text-[11px] text-secondary uppercase font-mono">Review Suggested</span>
+              <span className="text-2xs text-secondary tabular-nums">Check first</span>
               <div className="text-base font-bold text-warning mt-1">
                 {quickSweepReport ? formatBytes(quickSweepReport.reviewBytes) : '—'}
               </div>
-              <div className="text-[11px] text-muted mt-0.5">Installers, leftovers &amp; repos</div>
+              <div className="text-2xs text-muted mt-0.5">Installers, leftovers and projects</div>
             </Card>
             <Card className="p-3 border-accent/40 bg-accent/5">
-              <span className="text-[11px] text-accent uppercase font-mono">Selected to Trash</span>
+              <span className="text-2xs text-accent tabular-nums">Selected</span>
               <div className="text-base font-bold text-accent mt-1">
                 {selectedQuickSweepItems.length} items
               </div>
-              <div className="text-[11px] text-accent/80 font-mono mt-0.5">
+              <div className="text-2xs text-accent/80 tabular-nums mt-0.5">
                 {formatBytes(selectedQuickSweepBytes)}
               </div>
             </Card>
@@ -508,10 +494,10 @@ export const CleanupCenterView: React.FC = () => {
                 <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5" />
                 <input
                   type="text"
-                  placeholder="Filter caches, build outputs, downloads..."
+                  placeholder="Find an item"
                   value={sweepSearch}
                   onChange={(e) => setSweepSearch(e.target.value)}
-                  className="w-full bg-elevated border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
+                  className="w-full bg-elevated border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -521,7 +507,7 @@ export const CleanupCenterView: React.FC = () => {
                   onClick={selectAllSafeQuickSweep}
                   icon={<CheckSquare className="w-3.5 h-3.5 text-success" />}
                 >
-                  Select All Safe
+                  Select safe items
                 </Button>
                 <Button
                   variant="ghost"
@@ -529,7 +515,7 @@ export const CleanupCenterView: React.FC = () => {
                   onClick={deselectAllQuickSweep}
                   icon={<Square className="w-3.5 h-3.5" />}
                 >
-                  Deselect All
+                  Clear
                 </Button>
               </div>
             </div>
@@ -541,7 +527,7 @@ export const CleanupCenterView: React.FC = () => {
                   onClick={() => setSweepCategoryFilter('all')}
                   className={`px-2 py-0.5 rounded transition-colors ${
                     sweepCategoryFilter === 'all'
-                      ? 'bg-accent text-white font-medium'
+                      ? 'bg-accent text-on-accent font-medium'
                       : 'bg-elevated text-secondary hover:text-primary'
                   }`}
                 >
@@ -554,7 +540,7 @@ export const CleanupCenterView: React.FC = () => {
                     onClick={() => setSweepCategoryFilter(cat.sweepGroup)}
                     className={`px-2 py-0.5 rounded transition-colors ${
                       sweepCategoryFilter === cat.sweepGroup
-                        ? 'bg-accent text-white font-medium'
+                        ? 'bg-accent text-on-accent font-medium'
                         : 'bg-elevated text-secondary hover:text-primary'
                     }`}
                   >
@@ -568,7 +554,7 @@ export const CleanupCenterView: React.FC = () => {
           {loadingQuickSweep ? (
             <Card className="p-8 text-center text-secondary text-xs space-y-2">
               <Zap className="w-5 h-5 text-accent animate-pulse mx-auto" />
-              <div>Running parallel cache, developer build, browser cache &amp; leftover sweep...</div>
+              <div>Looking for caches, build output and leftovers</div>
             </Card>
           ) : filteredQuickSweepItems.length === 0 ? (
             <Card className="p-8 text-center text-secondary text-xs">
@@ -613,26 +599,26 @@ export const CleanupCenterView: React.FC = () => {
                             </Badge>
                             {getRiskBadge(item.riskLevel)}
                             {item.ageDays > 0 && (
-                              <span className="text-[10px] font-mono text-muted">
+                              <span className="text-3xs tabular-nums text-muted">
                                 {item.ageDays}d old
                               </span>
                             )}
                           </div>
-                          <span className="font-mono text-xs font-semibold text-accent shrink-0">
+                          <span className="tabular-nums text-xs font-semibold text-accent shrink-0">
                             {formatBytes(item.sizeBytes)}
                           </span>
                         </div>
-                        <div className="font-mono text-[11px] text-secondary truncate" title={item.path}>
+                        <div className="tabular-nums text-2xs text-secondary truncate" title={item.path}>
                           {item.path}
                         </div>
-                        <div className="text-[11px] text-secondary flex items-start gap-1.5">
+                        <div className="text-2xs text-secondary flex items-start gap-1.5">
                           <Info className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" />
                           <span>
                             {item.reason} — <span className="text-muted">{item.expectedConsequences}</span>
                           </span>
                         </div>
                         {item.isCloudSynced && item.cloudWarning && (
-                          <div className="p-2 bg-warning/10 border border-warning/20 rounded text-[11px] text-warning flex items-start gap-1.5">
+                          <div className="p-2 bg-warning/10 border border-warning/20 rounded text-2xs text-warning flex items-start gap-1.5">
                             <CloudOff className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>{item.cloudWarning}</span>
                           </div>
@@ -649,11 +635,11 @@ export const CleanupCenterView: React.FC = () => {
             <div className="flex items-center gap-4 text-xs">
               <span className="text-secondary">
                 Selected:{' '}
-                <strong className="text-primary font-mono">{selectedQuickSweepItems.length}</strong> items
+                <strong className="text-primary tabular-nums">{selectedQuickSweepItems.length}</strong> items
               </span>
               <span className="text-secondary">
-                Reclaimable:{' '}
-                <strong className="text-accent font-mono">{formatBytes(selectedQuickSweepBytes)}</strong>
+                Frees:{' '}
+                <strong className="text-accent tabular-nums">{formatBytes(selectedQuickSweepBytes)}</strong>
               </span>
             </div>
             <Button
@@ -663,7 +649,7 @@ export const CleanupCenterView: React.FC = () => {
               disabled={selectedQuickSweepItems.length === 0}
               icon={<Trash2 className="w-4 h-4" />}
             >
-              Review &amp; Ask Permission to Clean ({selectedQuickSweepItems.length})
+              Review and clean ({selectedQuickSweepItems.length})
             </Button>
           </div>
         </div>
@@ -675,39 +661,39 @@ export const CleanupCenterView: React.FC = () => {
           {/* Metrics summary cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Card className="p-3">
-              <span className="text-[11px] text-secondary uppercase font-mono">Safe to Review</span>
+              <span className="text-2xs text-secondary tabular-nums">Safe to clean up</span>
               <div className="text-base font-bold text-success mt-1">
                 {cleanupPlan?.safeItems ?? 0} items
               </div>
-              <div className="text-[11px] text-muted font-mono mt-0.5">
+              <div className="text-2xs text-muted tabular-nums mt-0.5">
                 {formatBytes(cleanupPlan?.safeBytes ?? 0)}
               </div>
             </Card>
 
             <Card className="p-3">
-              <span className="text-[11px] text-secondary uppercase font-mono">Review Required</span>
+              <span className="text-2xs text-secondary tabular-nums">Check first</span>
               <div className="text-base font-bold text-warning mt-1">
                 {cleanupPlan?.reviewRequiredItems ?? 0} items
               </div>
-              <div className="text-[11px] text-muted font-mono mt-0.5">
+              <div className="text-2xs text-muted tabular-nums mt-0.5">
                 {formatBytes(cleanupPlan?.reviewRequiredBytes ?? 0)}
               </div>
             </Card>
 
             <Card className="p-3">
-              <span className="text-[11px] text-secondary uppercase font-mono">OS Protected</span>
+              <span className="text-2xs text-secondary tabular-nums">System</span>
               <div className="text-base font-bold text-primary mt-1">
                 {cleanupPlan?.blockedItems ?? 0} items
               </div>
-              <div className="text-[11px] text-muted mt-0.5">Blocked by Safeguards</div>
+              <div className="text-2xs text-muted mt-0.5">Cannot be removed</div>
             </Card>
 
             <Card className="p-3 border-accent/40 bg-accent/5">
-              <span className="text-[11px] text-accent uppercase font-mono">Selected to Clean</span>
+              <span className="text-2xs text-accent tabular-nums">Selected</span>
               <div className="text-base font-bold text-accent mt-1">
                 {selectedCandidates.length} items
               </div>
-              <div className="text-[11px] text-accent/80 font-mono mt-0.5">
+              <div className="text-2xs text-accent/80 tabular-nums mt-0.5">
                 {formatBytes(selectedBytes)}
               </div>
             </Card>
@@ -721,10 +707,10 @@ export const CleanupCenterView: React.FC = () => {
                 <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5" />
                 <input
                   type="text"
-                  placeholder="Filter recommendations by path or name..."
+                  placeholder="Find an item"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-elevated border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
+                  className="w-full bg-elevated border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
                 />
               </div>
 
@@ -736,7 +722,7 @@ export const CleanupCenterView: React.FC = () => {
                   onClick={selectAllSafe}
                   icon={<CheckSquare className="w-3.5 h-3.5 text-success" />}
                 >
-                  Select All Safe
+                  Select safe items
                 </Button>
                 <Button
                   variant="ghost"
@@ -744,20 +730,20 @@ export const CleanupCenterView: React.FC = () => {
                   onClick={deselectAll}
                   icon={<Square className="w-3.5 h-3.5" />}
                 >
-                  Deselect All
+                  Clear
                 </Button>
               </div>
             </div>
 
             {/* Filter buttons */}
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/40 text-xs">
-              <span className="text-secondary text-[11px] mr-1 flex items-center gap-1 font-mono">
+              <span className="text-secondary text-2xs mr-1 flex items-center gap-1 tabular-nums">
                 <Filter className="w-3 h-3" /> Group:
               </span>
               <button
                 onClick={() => setGroupFilter('all')}
                 className={`px-2 py-0.5 rounded text-xs transition-colors ${
-                  groupFilter === 'all' ? 'bg-accent text-white' : 'bg-elevated text-secondary hover:text-primary'
+                  groupFilter === 'all' ? 'bg-accent text-on-accent' : 'bg-elevated text-secondary hover:text-primary'
                 }`}
               >
                 All ({cleanupPlan?.totalItems ?? 0})
@@ -789,18 +775,18 @@ export const CleanupCenterView: React.FC = () => {
 
               <div className="h-3 w-px bg-border mx-1" />
 
-              <span className="text-secondary text-[11px] mr-1 font-mono">Risk:</span>
+              <span className="text-secondary text-2xs mr-1 tabular-nums">Risk:</span>
               <select
                 value={riskFilter}
                 onChange={(e) => setRiskFilter(e.target.value as any)}
-                className="bg-elevated border border-border rounded px-2 py-0.5 text-xs text-primary font-mono"
+                className="bg-elevated border border-border rounded px-2 py-0.5 text-xs text-primary tabular-nums"
               >
-                <option value="all">All Risks</option>
-                <option value="none">No Risk</option>
-                <option value="low">Low Risk</option>
-                <option value="moderate">Moderate Risk</option>
-                <option value="high">High Risk</option>
-                <option value="critical">Critical Risk</option>
+                <option value="all">Any risk</option>
+                <option value="none">No risk</option>
+                <option value="low">Low risk</option>
+                <option value="moderate">Medium risk</option>
+                <option value="high">High risk</option>
+                <option value="critical">Critical</option>
               </select>
             </div>
           </Card>
@@ -833,7 +819,7 @@ export const CleanupCenterView: React.FC = () => {
                       {/* Checkbox or Blocked Icon */}
                       <div className="pt-0.5">
                         {candidate.isBlocked ? (
-                          <div title="Protected operating system component - cannot be deleted">
+                          <div title="Belongs to the system and cannot be removed">
                             <Lock className="w-4 h-4 text-muted shrink-0" />
                           </div>
                         ) : (
@@ -854,31 +840,31 @@ export const CleanupCenterView: React.FC = () => {
                               {candidate.name}
                             </span>
                             <Badge variant="neutral" size="sm">
-                              {candidate.category}
+                              {categoryLabel(candidate.category)}
                             </Badge>
                             {getRiskBadge(candidate.riskLevel)}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-mono text-xs font-semibold text-accent">
+                            <span className="tabular-nums text-xs font-semibold text-accent">
                               {formatBytes(candidate.sizeBytes)}
                             </span>
                           </div>
                         </div>
 
                         {/* Location */}
-                        <div className="font-mono text-[11px] text-secondary truncate" title={candidate.path}>
+                        <div className="tabular-nums text-2xs text-secondary truncate" title={candidate.path}>
                           {candidate.path}
                         </div>
 
                         {/* Rationale and consequences */}
-                        <div className="text-[11px] text-secondary flex items-start gap-1.5 pt-0.5">
+                        <div className="text-2xs text-secondary flex items-start gap-1.5 pt-0.5">
                           <Info className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" />
                           <span>{candidate.reason} — <span className="text-muted">{candidate.expectedConsequences}</span></span>
                         </div>
 
                         {/* Cloud sync warning */}
                         {candidate.isCloudSynced && candidate.cloudWarning && (
-                          <div className="p-2 bg-warning/10 border border-warning/20 rounded text-[11px] text-warning flex items-start gap-1.5">
+                          <div className="p-2 bg-warning/10 border border-warning/20 rounded text-2xs text-warning flex items-start gap-1.5">
                             <CloudOff className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>{candidate.cloudWarning}</span>
                           </div>
@@ -886,7 +872,7 @@ export const CleanupCenterView: React.FC = () => {
 
                         {/* Blocked reason */}
                         {candidate.isBlocked && candidate.blockReason && (
-                          <div className="p-2 bg-elevated/80 border border-border rounded text-[11px] text-secondary flex items-start gap-1.5">
+                          <div className="p-2 bg-elevated/80 border border-border rounded text-2xs text-secondary flex items-start gap-1.5">
                             <ShieldAlert className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
                             <span>{candidate.blockReason}</span>
                           </div>
@@ -904,11 +890,11 @@ export const CleanupCenterView: React.FC = () => {
             <div className="flex items-center gap-4 text-xs">
               <span className="text-secondary">
                 Selected for cleanup:{' '}
-                <strong className="text-primary font-mono">{selectedCandidates.length}</strong> items
+                <strong className="text-primary tabular-nums">{selectedCandidates.length}</strong> items
               </span>
               <span className="text-secondary">
                 Total recoverable space:{' '}
-                <strong className="text-accent font-mono">{formatBytes(selectedBytes)}</strong>
+                <strong className="text-accent tabular-nums">{formatBytes(selectedBytes)}</strong>
               </span>
             </div>
 
@@ -930,9 +916,9 @@ export const CleanupCenterView: React.FC = () => {
         <Card className="p-4 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-border">
             <div>
-              <h2 className="text-xs font-semibold text-primary">Cleanup Audit Trail</h2>
-              <p className="text-[11px] text-secondary mt-0.5">
-                Cryptographically verifiable event log of all files deleted, moved to Recycle Bin, or blocked by safeguards
+              <h2 className="text-xs font-semibold text-primary">Removed items</h2>
+              <p className="text-2xs text-secondary mt-0.5">
+                Everything that was removed, moved to the Trash or blocked
               </p>
             </div>
             <Badge variant="accent" size="sm">
@@ -943,11 +929,11 @@ export const CleanupCenterView: React.FC = () => {
           <DataTable
             data={auditRecords}
             columns={auditColumns}
-            emptyMessage="No cleanup operations have been performed yet."
+            emptyMessage="Nothing removed yet."
           />
 
           {auditTotalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-secondary font-mono">
+            <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-secondary tabular-nums">
               <span>Page {auditPage} of {auditTotalPages}</span>
               <div className="flex items-center gap-1.5">
                 <Button
@@ -979,9 +965,9 @@ export const CleanupCenterView: React.FC = () => {
         <Card className="p-4 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-border">
             <div>
-              <h2 className="text-xs font-semibold text-primary">Heuristic Forgotten Files Analysis</h2>
-              <p className="text-[11px] text-secondary mt-0.5">
-                Stale downloads, unextracted installers, old archives, and dormant build outputs
+              <h2 className="text-xs font-semibold text-primary">Files you have not opened in a while</h2>
+              <p className="text-2xs text-secondary mt-0.5">
+                Old downloads, installers, archives and build output
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1021,11 +1007,11 @@ export const CleanupCenterView: React.FC = () => {
           <DataTable
             data={forgottenFiles?.items || []}
             columns={forgottenColumns}
-            emptyMessage="No forgotten files detected for the selected threshold."
+            emptyMessage="No files match this age."
           />
 
           {forgottenFiles && forgottenFiles.totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-secondary font-mono">
+            <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-secondary tabular-nums">
               <span>
                 Page {forgottenFiles.page} of {forgottenFiles.totalPages} ({forgottenFiles.totalItems} items)
               </span>

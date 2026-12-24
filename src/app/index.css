@@ -2,70 +2,229 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Black and white interface. Colour appears only in charts and in status messages. */
 :root {
-  --canvas: 248 250 252;          /* #f8fafc */
-  --sidebar: 255 255 255;         /* #ffffff */
-  --panel: 255 255 255;           /* #ffffff */
-  --elevated: 241 245 249;        /* #f1f5f9 */
-  --border: 226 232 240;          /* #e2e8f0 */
-  --border-light: 203 213 225;    /* #cbd5e1 */
-  --primary: 15 23 42;            /* #0f172a */
-  --secondary: 71 85 105;         /* #475569 */
-  --muted: 100 116 139;           /* #64748b */
-  --accent: 37 99 235;            /* #2563eb */
-  --accent-hover: 29 78 216;      /* #1d4ed8 */
-  --accent-muted: 37, 99, 235;
+  --canvas: 250 250 250;
+  --sidebar: 245 245 245;
+  --panel: 255 255 255;
+  --elevated: 244 244 244;
+  --border: 230 230 230;
+  --border-light: 205 205 205;
+  --primary: 10 10 10;
+  --secondary: 82 82 82;
+  --muted: 107 107 107;
+  --accent: 10 10 10;
+  --accent-hover: 50 50 50;
+  --on-accent: 255 255 255;
+  --success: 17 120 55;
+  --warning: 165 80 5;
+  --danger: 200 35 35;
+  --on-danger: 255 255 255;
+
+  /* Chart colours: fixed order, checked for colour-blind separation in both themes. */
+  --cat-developer: #257de0;
+  --cat-applications: #f47230;
+  --cat-documents: #00b894;
+  --cat-media: #f2a600;
+  --cat-gaming: #ee7fac;
+  --cat-vms: #008a17;
+  --cat-archives: #6a4ce2;
+  --cat-temporary: #ec4647;
+  --cat-system: #525252;
+  --cat-other: #a3a3a3;
+  --cat-unscanned: #d4d4d4;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.16);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
 .dark {
-  --canvas: 16 17 20;             /* #101114 */
-  --sidebar: 21 23 27;            /* #15171B */
-  --panel: 27 30 35;              /* #1B1E23 */
-  --elevated: 34 38 44;           /* #22262C */
-  --border: 45 50 58;             /* #2D323A */
-  --border-light: 59 65 76;       /* #3B414C */
-  --primary: 241 243 245;         /* #F1F3F5 */
-  --secondary: 155 163 174;       /* #9BA3AE */
-  --muted: 105 113 125;           /* #69717D */
-  --accent: 86 135 232;           /* #5687E8 */
-  --accent-hover: 72 119 217;     /* #4877D9 */
-  --accent-muted: 86, 135, 232;
+  --canvas: 0 0 0;
+  --sidebar: 10 10 10;
+  --panel: 13 13 13;
+  --elevated: 26 26 26;
+  --border: 36 36 36;
+  --border-light: 64 64 64;
+  --primary: 250 250 250;
+  --secondary: 171 171 171;
+  --muted: 140 140 140;
+  --accent: 250 250 250;
+  --accent-hover: 212 212 212;
+  --on-accent: 10 10 10;
+  --success: 74 222 128;
+  --warning: 251 191 36;
+  --danger: 248 113 113;
+  --on-danger: 10 10 10;
+
+  --cat-developer: #338ced;
+  --cat-applications: #e76624;
+  --cat-documents: #00a888;
+  --cat-media: #d28e05;
+  --cat-gaming: #e24d8b;
+  --cat-vms: #0aac23;
+  --cat-archives: #9887ef;
+  --cat-temporary: #eb6263;
+  --cat-system: #a3a3a3;
+  --cat-other: #6b6b6b;
+  --cat-unscanned: #3a3a3a;
+
+  --shadow-card: 0 0 0 rgb(0 0 0 / 0);
+  --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px -8px rgb(0 0 0 / 0.8);
   color-scheme: dark;
 }
 
 body {
   margin: 0;
-  padding: 0;
   user-select: none;
   -webkit-user-select: none;
   overflow: hidden;
   background-color: rgb(var(--canvas));
   color: rgb(var(--primary));
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: -0.006em;
 }
 
-/* Crisp, professional scrollbars for desktop */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: rgb(var(--accent));
+}
+
+input,
+select {
+  transition: border-color 150ms ease;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
-
 ::-webkit-scrollbar-track {
-  background: rgb(var(--canvas));
+  background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
   background: rgb(var(--border-light));
-  border-radius: 3px;
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--muted));
+  background-clip: padding-box;
+  border: 3px solid transparent;
 }
 
-/* Keyboard focus rings */
 *:focus-visible {
   outline: 2px solid rgb(var(--accent));
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.975); }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes sweep {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes slide-track {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(350%); }
+}
+@keyframes pulse-ring {
+  from { transform: scale(1); opacity: 0.5; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.anim-rise { animation: rise 420ms var(--ease-out) backwards; }
+.anim-fade { animation: fade 200ms ease-out backwards; }
+.anim-pop { animation: pop 240ms var(--ease-out) backwards; }
+.anim-grow-x { transform-origin: left; animation: grow-x 800ms var(--ease-out) backwards; }
+.anim-sweep { stroke-dasharray: 1; animation: sweep 1100ms var(--ease-out) backwards; }
+
+/* A page fades up in one piece, its sections follow each other slightly. */
+.page-enter { animation: fade 180ms ease-out backwards; }
+.page-enter > * > * { animation: rise 420ms var(--ease-out) backwards; }
+.page-enter > * > *:nth-child(2) { animation-delay: 45ms; }
+.page-enter > * > *:nth-child(3) { animation-delay: 90ms; }
+.page-enter > * > *:nth-child(4) { animation-delay: 135ms; }
+.page-enter > * > *:nth-child(n + 5) { animation-delay: 180ms; }
+
+.live-dot { position: relative; }
+.live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: pulse-ring 1.6s ease-out infinite;
+}
+
+/* Theme change: the new theme opens as a circle from the button that was pressed. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: theme-reveal 520ms var(--ease-out);
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0)); }
+  to { clip-path: circle(var(--reveal-r, 150vmax) at var(--reveal-x, 50%) var(--reveal-y, 0)); }
+}
+/* Used where the web view has no view transitions. */
+.theme-fade,
+.theme-fade * {
+  transition: background-color 260ms ease, border-color 260ms ease, color 260ms ease, fill 260ms ease !important;
+}
+
+/* ---------- Folder charts ---------- */
+
+.treemap-folder {
+  fill: rgb(var(--canvas));
+  stroke: rgb(var(--border));
+  transition: stroke 160ms ease;
+}
+.treemap-leaf {
+  fill-opacity: 0.26;
+  transition: fill-opacity 160ms ease;
+}
+.dark .treemap-leaf { fill-opacity: 0.46; }
+.treemap-tile:hover > .treemap-leaf,
+.treemap-tile:focus-visible > .treemap-leaf { fill-opacity: 0.55; }
+.treemap-tile:hover > .treemap-folder,
+.treemap-tile:focus-visible > .treemap-folder { stroke: rgb(var(--primary)); }
+
+.sunburst-slice {
+  fill-opacity: var(--slice-opacity, 1);
+  transition: fill-opacity 160ms ease;
+}
+svg:hover .sunburst-slice { fill-opacity: calc(var(--slice-opacity, 1) * 0.55); }
+svg .sunburst-slice:hover { fill-opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-new(root) {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { SessionSelect } from '../../components/common/SessionSelect';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -33,7 +35,7 @@ export const HiddenFilesView: React.FC = () => {
     error,
   } = useAdvancedAnalysisStore();
 
-  const { sessionsPage, fetchSessions } = useHistoryStore();
+  const { fetchSessions } = useHistoryStore();
   const isFirstSearchRender = useRef(true);
 
   useEffect(() => {
@@ -74,13 +76,13 @@ export const HiddenFilesView: React.FC = () => {
   const getAttributeBadge = (hiddenType: string) => {
     switch (hiddenType) {
       case 'system_protected':
-        return <Badge variant="danger" size="sm">SYSTEM PROTECTED</Badge>;
+        return <Badge variant="danger" size="sm">System</Badge>;
       case 'app_hidden':
-        return <Badge variant="warning" size="sm">APP DATA / CACHE</Badge>;
+        return <Badge variant="warning" size="sm">App data</Badge>;
       case 'dotfile':
-        return <Badge variant="accent" size="sm">DOTFILE</Badge>;
+        return <Badge variant="accent" size="sm">Dotfile</Badge>;
       default:
-        return <Badge variant="neutral" size="sm">USER HIDDEN</Badge>;
+        return <Badge variant="neutral" size="sm">Hidden by you</Badge>;
     }
   };
 
@@ -90,21 +92,21 @@ export const HiddenFilesView: React.FC = () => {
         return (
           <div className="flex items-center gap-1.5 text-danger text-xs font-medium">
             <FolderLock className="w-3.5 h-3.5 shrink-0" />
-            <span>OS Protected</span>
+            <span>System</span>
           </div>
         );
       case 'app_managed':
         return (
           <div className="flex items-center gap-1.5 text-warning text-xs font-medium">
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>App Managed</span>
+            <span>App</span>
           </div>
         );
       default:
         return (
           <div className="flex items-center gap-1.5 text-secondary text-xs">
             <FileCode className="w-3.5 h-3.5 shrink-0 text-muted" />
-            <span>User Level</span>
+            <span>You</span>
           </div>
         );
     }
@@ -117,7 +119,7 @@ export const HiddenFilesView: React.FC = () => {
       cell: ({ row }) => (
         <div className="flex items-center gap-2 max-w-xs">
           <EyeOff className="w-3.5 h-3.5 text-muted shrink-0" />
-          <span className="font-mono text-primary font-medium truncate" title={row.original.path}>
+          <span className="tabular-nums text-primary font-medium truncate" title={row.original.path}>
             {row.original.name}
           </span>
         </div>
@@ -130,27 +132,27 @@ export const HiddenFilesView: React.FC = () => {
     },
     {
       accessorKey: 'protectionLevel',
-      header: 'Protection Tier',
+      header: 'Belongs to',
       cell: ({ row }) => getProtectionBadge(row.original.protectionLevel),
     },
     {
       accessorKey: 'sizeBytes',
       header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-medium text-xs">
+        <span className="tabular-nums text-accent font-medium text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
     },
     {
       accessorKey: 'path',
-      header: 'Absolute Location',
+      header: 'Location',
       cell: ({ row }) => (
         <div className="space-y-0.5 max-w-md">
-          <span className="font-mono text-secondary text-[11px] truncate block" title={row.original.path}>
+          <span className="tabular-nums text-secondary text-2xs truncate block" title={row.original.path}>
             {row.original.path}
           </span>
-          <span className="text-[10px] text-muted block truncate italic" title={row.original.safetyNote}>
+          <span className="text-3xs text-muted block truncate italic" title={row.original.safetyNote}>
             {row.original.safetyNote}
           </span>
         </div>
@@ -159,30 +161,13 @@ export const HiddenFilesView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 1. Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h1 className="text-base font-semibold text-primary">Hidden & System Files Intelligence</h1>
-          <p className="text-xs text-secondary mt-0.5">
-            Differentiate OS kernel-protected locations from user dotfiles and application caches
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Scan Session Selector */}
-          <select
-            value={selectedSessionId || ''}
-            onChange={(e) => handleSessionChange(e.target.value)}
-            className="bg-panel border border-border rounded px-2.5 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
-          >
-            <option value="">Latest Completed Scan</option>
-            {sessionsPage?.items.map((s) => (
-              <option key={s.id} value={s.id}>
-                Session {s.id.slice(0, 8)} ({s.driveId} • {formatBytes(s.totalBytes)})
-              </option>
-            ))}
-          </select>
+      <PageHeader
+        title="Hidden Files"
+        description="Dotfiles and app data Finder does not show. System files are listed but can never be removed."
+      >
+          <SessionSelect value={selectedSessionId} onChange={handleSessionChange} />
 
           <Button
             variant="secondary"
@@ -193,60 +178,48 @@ export const HiddenFilesView: React.FC = () => {
           >
             Refresh
           </Button>
-        </div>
-      </div>
-
-      {/* 2. Non-Destructive Protection Notice */}
-      <Card padding="md" className="border-warning/30 bg-panel flex items-start gap-3">
-        <ShieldAlert className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
-        <div className="text-xs space-y-0.5">
-          <span className="font-semibold text-primary">Safety Policy — Read-Only Non-Destructive Inspection:</span>
-          <p className="text-secondary leading-relaxed text-[11px]">
-            System-protected files (such as <code>$Recycle.Bin</code>, <code>System Volume Information</code>, and core registry stores) are scanned strictly for space awareness. DiskAtlas never permits deletion or modification of operating system protected files.
-          </p>
-        </div>
-      </Card>
+      </PageHeader>
 
       {/* 3. Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <Card padding="md">
-          <span className="text-[11px] text-muted uppercase font-semibold">Total Hidden Storage</span>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Total hidden</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(hiddenFiles?.totalBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted font-mono">
-            {formatNumber(hiddenFiles?.totalItems ?? 0)} files & dirs
+          <span className="mt-1 block text-2xs text-muted tabular-nums">
+            {formatNumber(hiddenFiles?.totalItems ?? 0)} files and folders
           </span>
         </Card>
 
         <Card padding="md">
-          <span className="text-[11px] text-danger uppercase font-semibold flex items-center gap-1.5">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">
             <ShieldAlert className="w-3 h-3 text-danger" />
-            System Protected
+            System
           </span>
-          <div className="text-xl font-bold font-mono text-danger mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(hiddenFiles?.systemProtectedBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted">Kernel & volume reserved</span>
+          <span className="mt-1 block text-2xs text-muted">Used by macOS or Windows</span>
         </Card>
 
         <Card padding="md">
-          <span className="text-[11px] text-accent uppercase font-semibold">Dotfiles & Config</span>
-          <div className="text-xl font-bold font-mono text-accent mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Dotfiles</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(hiddenFiles?.dotfilesBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted">Developer & shell states</span>
+          <span className="mt-1 block text-2xs text-muted">Tools and shell settings</span>
         </Card>
 
         <Card padding="md">
-          <span className="text-[11px] text-success uppercase font-semibold flex items-center gap-1.5">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">
             <ShieldCheck className="w-3 h-3 text-success" />
-            User & App Hidden
+            App data and other
           </span>
-          <div className="text-xl font-bold font-mono text-success mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(hiddenFiles?.userHiddenBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted">User attributes & caches</span>
+          <span className="mt-1 block text-2xs text-muted">Hidden by you or an app</span>
         </Card>
       </div>
 
@@ -254,18 +227,18 @@ export const HiddenFilesView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {[
-            { id: 'all', label: 'All Hidden Items' },
-            { id: 'system_protected', label: 'OS Protected Only' },
-            { id: 'app_hidden', label: 'App Data & Caches' },
-            { id: 'dotfile', label: 'Dotfiles Only' },
-            { id: 'user_hidden', label: 'User Attribute' },
+            { id: 'all', label: 'All' },
+            { id: 'system_protected', label: 'System' },
+            { id: 'app_hidden', label: 'App data' },
+            { id: 'dotfile', label: 'Dotfiles' },
+            { id: 'user_hidden', label: 'Hidden by you' },
           ].map((f) => (
             <button
               key={f.id}
               onClick={() => handleFilterChange(f.id)}
               className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap ${
                 hiddenFilesQuery.filterType === f.id
-                  ? 'bg-accent text-white font-medium'
+                  ? 'bg-accent text-on-accent font-medium'
                   : 'bg-elevated text-secondary hover:text-primary hover:bg-elevated/80'
               }`}
             >
@@ -279,10 +252,10 @@ export const HiddenFilesView: React.FC = () => {
           <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search path or filename..."
+            placeholder="Find a file"
             value={hiddenFilesQuery.search || ''}
             onChange={(e) => handleSearchChange(e.target.value)}
-            className="w-full bg-panel border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent font-mono"
+            className="w-full bg-panel border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent tabular-nums"
           />
         </div>
       </div>

@@ -20,25 +20,25 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium transition-colors select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center font-medium whitespace-nowrap select-none rounded transition duration-150 ease-out active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100';
 
   const variantStyles = {
     primary:
-      'bg-accent text-white hover:bg-accent-hover active:bg-[#3D6CC2] border border-transparent shadow-sm',
+      'bg-accent text-on-accent hover:bg-accent-hover border border-transparent',
     secondary:
-      'bg-panel text-primary hover:bg-elevated hover:text-primary border border-border active:bg-border/60',
+      'bg-panel text-primary hover:bg-elevated border border-border hover:border-border-light',
     danger:
-      'bg-danger text-white hover:bg-[#C95353] border border-transparent active:bg-[#B34545]',
+      'bg-danger text-on-danger hover:opacity-90 border border-transparent',
     ghost:
-      'bg-transparent text-secondary hover:text-primary hover:bg-panel border border-transparent',
+      'bg-transparent text-secondary hover:text-primary hover:bg-elevated border border-transparent',
     outline:
-      'bg-transparent text-primary hover:bg-panel border border-border',
+      'bg-transparent text-primary hover:bg-elevated border border-border hover:border-border-light',
   };
 
   const sizeStyles = {
-    sm: 'text-xs px-2.5 py-1 gap-1.5 h-7',
-    md: 'text-xs px-3.5 py-1.5 gap-2 h-8',
-    lg: 'text-sm px-4 py-2 gap-2.5 h-10',
+    sm: 'text-2xs px-3 gap-1.5 h-8',
+    md: 'text-xs px-4 gap-2 h-9',
+    lg: 'text-sm px-5 gap-2.5 h-11',
   };
 
   return (

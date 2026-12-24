@@ -50,8 +50,8 @@ export const CleanupResultsBanner: React.FC = () => {
             <ShieldAlert className="w-4 h-4" />
             <span>Safeguards Blocked {blockedItems.length} Operating System Items</span>
           </div>
-          <p className="text-secondary text-[11px]">
-            DiskAtlas security safeguards prevented the modification of protected system components.
+          <p className="text-secondary text-2xs">
+            These belong to the system, so they were left alone.
           </p>
         </div>
       )}
@@ -61,15 +61,15 @@ export const CleanupResultsBanner: React.FC = () => {
         {results.map((r, i) => (
           <div key={i} className="p-2 flex items-center justify-between gap-2">
             <div className="truncate">
-              <span className="font-mono text-primary text-[11px] block truncate">{r.name}</span>
-              <span className="font-mono text-secondary text-[10px] block truncate" title={r.path}>
+              <span className="tabular-nums text-primary text-2xs block truncate">{r.name}</span>
+              <span className="tabular-nums text-secondary text-3xs block truncate" title={r.path}>
                 {r.path}
               </span>
             </div>
             <div className="shrink-0 flex items-center gap-2">
-              <span className="font-mono text-[11px] text-accent">{formatBytes(r.sizeBytes)}</span>
+              <span className="tabular-nums text-2xs text-accent">{formatBytes(r.sizeBytes)}</span>
               <span
-                className={`text-[10px] uppercase font-mono px-1.5 py-0.5 rounded ${
+                className={`text-3xs uppercase tabular-nums px-1.5 py-0.5 rounded ${
                   r.status === 'success'
                     ? 'bg-success/20 text-success'
                     : r.status === 'blocked_security'

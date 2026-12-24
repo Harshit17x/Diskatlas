@@ -39,12 +39,12 @@ export function DataTable<TData, TValue>({
   const rows = table.getRowModel().rows;
 
   return (
-    <div className="w-full border border-border rounded overflow-hidden bg-panel">
+    <div className="w-full overflow-hidden rounded-xl border border-border bg-panel shadow-card">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className="border-b border-border bg-elevated">
+              <tr key={headerGroup.id} className="border-b border-border">
                 {headerGroup.headers.map((header) => {
                   const canSort = header.column.getCanSort();
                   const sorted = header.column.getIsSorted();
@@ -52,7 +52,7 @@ export function DataTable<TData, TValue>({
                   return (
                     <th
                       key={header.id}
-                      className={`px-3 py-2.5 font-medium text-secondary text-[11px] uppercase tracking-wider ${
+                      className={`whitespace-nowrap px-4 py-3 text-2xs font-medium text-muted ${
                         canSort ? 'cursor-pointer select-none hover:text-primary' : ''
                       }`}
                       onClick={header.column.getToggleSortingHandler()}
@@ -90,7 +90,7 @@ export function DataTable<TData, TValue>({
                   }`}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3 py-2 text-primary font-mono text-[12px]">
+                    <td key={cell.id} className="px-4 py-2.5 text-xs tabular-nums text-primary first:max-w-[260px]">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { categoryLabel } from '../../utils/categories';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -103,19 +105,19 @@ export const StorageHistoryView: React.FC = () => {
   const getStatusBadge = (status: ScanStatus) => {
     switch (status) {
       case 'completed':
-        return <Badge variant="success" size="sm">COMPLETED</Badge>;
+        return <Badge variant="success" size="sm">Completed</Badge>;
       case 'completedWithErrors':
         return <Badge variant="warning" size="sm">ERRORS</Badge>;
       case 'interrupted':
-        return <Badge variant="danger" size="sm">INTERRUPTED</Badge>;
+        return <Badge variant="danger" size="sm">Interrupted</Badge>;
       case 'running':
         return <Badge variant="accent" size="sm">RUNNING</Badge>;
       case 'paused':
         return <Badge variant="warning" size="sm">PAUSED</Badge>;
       case 'cancelled':
-        return <Badge variant="neutral" size="sm">CANCELLED</Badge>;
+        return <Badge variant="neutral" size="sm">Cancelled</Badge>;
       default:
-        return <Badge variant="neutral" size="sm">QUEUED</Badge>;
+        return <Badge variant="neutral" size="sm">Waiting</Badge>;
     }
   };
 
@@ -132,23 +134,23 @@ export const StorageHistoryView: React.FC = () => {
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setBaselineSessionId(isBaseline ? null : id)}
-              className={`px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+              className={`px-1.5 py-0.5 text-3xs tabular-nums rounded border transition-colors ${
                 isBaseline
-                  ? 'bg-accent text-white border-accent'
+                  ? 'bg-accent text-on-accent border-accent'
                   : 'bg-elevated text-secondary border-border hover:text-primary'
               }`}
-              title="Set as Baseline scan (A)"
+              title="Compare from this scan (A)"
             >
               A
             </button>
             <button
               onClick={() => setTargetSessionId(isTarget ? null : id)}
-              className={`px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+              className={`px-1.5 py-0.5 text-3xs tabular-nums rounded border transition-colors ${
                 isTarget
-                  ? 'bg-warning text-black border-warning font-semibold'
+                  ? 'bg-accent text-on-accent border-accent'
                   : 'bg-elevated text-secondary border-border hover:text-primary'
               }`}
-              title="Set as Target scan (B)"
+              title="Compare to this scan (B)"
             >
               B
             </button>
@@ -157,21 +159,12 @@ export const StorageHistoryView: React.FC = () => {
       },
     },
     {
-      accessorKey: 'id',
-      header: 'Session',
-      cell: ({ row }) => (
-        <span className="font-mono text-xs text-primary" title={row.original.id}>
-          {row.original.id.slice(0, 8)}...
-        </span>
-      ),
-    },
-    {
       accessorKey: 'driveId',
-      header: 'Volume / Path',
+      header: 'Drive',
       cell: ({ row }) => (
         <div className="truncate max-w-[200px]" title={row.original.rootPath}>
-          <span className="font-mono text-xs text-accent font-medium">{row.original.driveId}</span>
-          <span className="text-[11px] text-muted block truncate font-mono">{row.original.rootPath}</span>
+          <span className="tabular-nums text-xs text-accent font-medium">{row.original.driveId}</span>
+          <span className="text-2xs text-muted block truncate tabular-nums">{row.original.rootPath}</span>
         </div>
       ),
     },
@@ -184,23 +177,23 @@ export const StorageHistoryView: React.FC = () => {
       accessorKey: 'totalFiles',
       header: 'Files',
       cell: ({ getValue }) => (
-        <span className="font-mono text-secondary text-xs">{formatNumber(Number(getValue()))}</span>
+        <span className="tabular-nums text-secondary text-xs">{formatNumber(Number(getValue()))}</span>
       ),
     },
     {
       accessorKey: 'totalBytes',
-      header: 'Total Size',
+      header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-primary font-medium text-xs">
+        <span className="tabular-nums text-primary font-medium text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
     },
     {
       accessorKey: 'startedAt',
-      header: 'Timestamp',
+      header: 'Date',
       cell: ({ getValue }) => (
-        <div className="flex items-center gap-1.5 text-muted text-xs font-mono">
+        <div className="flex items-center gap-1.5 text-muted text-xs tabular-nums">
           <Clock className="w-3 h-3 text-muted shrink-0" />
           <span>{formatTimestamp(String(getValue()))}</span>
         </div>
@@ -214,14 +207,14 @@ export const StorageHistoryView: React.FC = () => {
           <button
             onClick={() => fetchSessionDetails(row.original.id)}
             className="p-1 rounded text-secondary hover:text-primary hover:bg-elevated transition-colors"
-            title="Inspect session breakdown"
+            title="See this scan"
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setPendingDeleteSessionId(row.original.id)}
             className="p-1 rounded text-muted hover:text-danger hover:bg-danger/10 transition-colors"
-            title="Purge session records"
+            title="Delete this scan"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -231,17 +224,12 @@ export const StorageHistoryView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 1. Header & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h1 className="text-base font-semibold text-primary">Storage History & Differential Analysis</h1>
-          <p className="text-xs text-secondary mt-0.5">
-            Audit historical storage growth, compute differential deltas between scans, and inspect point-in-time snapshots
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="History"
+        description="Past scans, and what changed between any two of them."
+      >
           {baselineSessionId && targetSessionId && (
             <Button
               variant="primary"
@@ -260,7 +248,7 @@ export const StorageHistoryView: React.FC = () => {
             icon={<Camera className="w-3.5 h-3.5" />}
             onClick={() => setIsSnapshotModalOpen(true)}
           >
-            Record Snapshot
+            Save snapshot
           </Button>
 
           <Button
@@ -268,44 +256,43 @@ export const StorageHistoryView: React.FC = () => {
             size="sm"
             icon={<RefreshCw className="w-3.5 h-3.5" />}
             onClick={() => fetchSessions(currentPage, pageSize)}
-            title="Reload sessions"
+            title="Refresh"
           />
-        </div>
-      </div>
+      </PageHeader>
 
       {/* 2. Overview Stat Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card padding="md">
           <div className="flex items-center justify-between text-secondary">
-            <span className="text-[11px] font-medium uppercase tracking-wider">Historical Scans</span>
+            <span className="text-2xs font-medium ">Scans</span>
             <Clock className="w-3.5 h-3.5 text-accent" />
           </div>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatNumber(sessionsPage?.totalCount ?? 0)}
           </div>
-          <span className="text-[11px] text-muted font-mono">Persisted in SQLite</span>
+          <span className="mt-1 block text-2xs text-muted tabular-nums">Kept on this computer</span>
         </Card>
 
         <Card padding="md">
           <div className="flex items-center justify-between text-secondary">
-            <span className="text-[11px] font-medium uppercase tracking-wider">Point-in-Time Snapshots</span>
+            <span className="text-2xs font-medium ">Snapshots</span>
             <Camera className="w-3.5 h-3.5 text-warning" />
           </div>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {snapshots.length}
           </div>
-          <span className="text-[11px] text-muted font-mono">Storage checkpoints saved</span>
+          <span className="mt-1 block text-2xs text-muted tabular-nums">Totals saved over time</span>
         </Card>
 
         <Card padding="md">
           <div className="flex items-center justify-between text-secondary">
-            <span className="text-[11px] font-medium uppercase tracking-wider">Diff Engine</span>
+            <span className="text-2xs font-medium ">Compare</span>
             <GitCompare className="w-3.5 h-3.5 text-success" />
           </div>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
-            {baselineSessionId && targetSessionId ? 'Ready (A vs B)' : 'Select 2 Scans'}
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
+            {baselineSessionId && targetSessionId ? 'Ready (A vs B)' : 'Pick two scans'}
           </div>
-          <span className="text-[11px] text-muted font-mono">
+          <span className="mt-1 block text-2xs text-muted tabular-nums">
             {baselineSessionId ? `A: ${baselineSessionId.slice(0, 6)}... ` : 'Select A '}
             {targetSessionId ? `| B: ${targetSessionId.slice(0, 6)}...` : '| Select B'}
           </span>
@@ -318,7 +305,7 @@ export const StorageHistoryView: React.FC = () => {
           <div className="flex items-center justify-between pb-2 border-b border-border">
             <div className="flex items-center gap-2">
               <GitCompare className="w-4 h-4 text-accent" />
-              <h2 className="text-xs font-semibold text-primary uppercase tracking-wider">
+              <h2 className="text-xs font-semibold text-primary ">
                 Differential Analysis: {comparisonResult.baselineSession.id.slice(0, 8)} (A) vs{' '}
                 {comparisonResult.targetSession.id.slice(0, 8)} (B)
               </h2>
@@ -335,9 +322,9 @@ export const StorageHistoryView: React.FC = () => {
           {/* Delta Top Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
             <div className="p-3 bg-elevated border border-border rounded">
-              <span className="text-muted block text-[10px] uppercase">Net Storage Growth</span>
+              <span className="text-muted block text-3xs ">Change in size</span>
               <div
-                className={`text-lg font-bold font-mono mt-0.5 flex items-center gap-1 ${
+                className={`text-lg font-semibold tabular-nums tracking-tight mt-0.5 flex items-center gap-1 ${
                   comparisonResult.sizeDeltaBytes > 0
                     ? 'text-warning'
                     : comparisonResult.sizeDeltaBytes < 0
@@ -352,35 +339,35 @@ export const StorageHistoryView: React.FC = () => {
                 ) : null}
                 {formatBytes(Math.abs(comparisonResult.sizeDeltaBytes))}
               </div>
-              <span className="text-[11px] text-muted">
+              <span className="text-2xs text-muted">
                 {comparisonResult.sizeDeltaBytes >= 0 ? 'Increase in consumed space' : 'Freed disk space'}
               </span>
             </div>
 
             <div className="p-3 bg-elevated border border-border rounded">
-              <span className="text-muted block text-[10px] uppercase">File Count Delta</span>
-              <div className="text-lg font-bold font-mono text-primary mt-0.5">
+              <span className="text-muted block text-3xs ">Change in files</span>
+              <div className="text-lg font-semibold tabular-nums tracking-tight text-primary mt-0.5">
                 {comparisonResult.filesDelta >= 0 ? `+${formatNumber(comparisonResult.filesDelta)}` : formatNumber(comparisonResult.filesDelta)}
               </div>
-              <span className="text-[11px] text-muted">
+              <span className="text-2xs text-muted">
                 {comparisonResult.addedFilesCount} added • {comparisonResult.removedFilesCount} removed
               </span>
             </div>
 
             <div className="p-3 bg-elevated border border-border rounded">
-              <span className="text-muted block text-[10px] uppercase">Modified Files</span>
-              <div className="text-lg font-bold font-mono text-accent mt-0.5">
+              <span className="text-muted block text-3xs ">Changed files</span>
+              <div className="text-lg font-semibold tabular-nums tracking-tight text-accent mt-0.5">
                 {formatNumber(comparisonResult.modifiedFilesCount)}
               </div>
-              <span className="text-[11px] text-muted">Size or timestamp changed</span>
+              <span className="text-2xs text-muted">Different size or date</span>
             </div>
 
             <div className="p-3 bg-elevated border border-border rounded">
-              <span className="text-muted block text-[10px] uppercase">Folder Shifts</span>
-              <div className="text-lg font-bold font-mono text-primary mt-0.5">
+              <span className="text-muted block text-3xs ">Folders</span>
+              <div className="text-lg font-semibold tabular-nums tracking-tight text-primary mt-0.5">
                 {comparisonResult.directoryDeltas.length} directories
               </div>
-              <span className="text-[11px] text-muted">With measurable size changes</span>
+              <span className="text-2xs text-muted">With a different size</span>
             </div>
           </div>
 
@@ -446,10 +433,10 @@ export const StorageHistoryView: React.FC = () => {
                   <thead className="bg-elevated text-muted border-b border-border">
                     <tr>
                       <th className="px-3 py-2">Category</th>
-                      <th className="px-3 py-2">Baseline (A)</th>
-                      <th className="px-3 py-2">Target (B)</th>
-                      <th className="px-3 py-2">Size Delta</th>
-                      <th className="px-3 py-2">File Delta</th>
+                      <th className="px-3 py-2">Before (A)</th>
+                      <th className="px-3 py-2">After (B)</th>
+                      <th className="px-3 py-2">Change</th>
+                      <th className="px-3 py-2">Files</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -457,18 +444,18 @@ export const StorageHistoryView: React.FC = () => {
                       <tr key={cat.category} className="hover:bg-elevated/40">
                         <td className="px-3 py-2 font-medium text-primary capitalize flex items-center gap-1.5">
                           <Layers className="w-3.5 h-3.5 text-accent" />
-                          {cat.category.replace(/_/g, ' ')}
+                          {categoryLabel(cat.category)}
                         </td>
-                        <td className="px-3 py-2 font-mono text-secondary">{formatBytes(cat.baselineBytes)}</td>
-                        <td className="px-3 py-2 font-mono text-secondary">{formatBytes(cat.targetBytes)}</td>
+                        <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(cat.baselineBytes)}</td>
+                        <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(cat.targetBytes)}</td>
                         <td
-                          className={`px-3 py-2 font-mono font-medium ${
+                          className={`px-3 py-2 tabular-nums font-medium ${
                             cat.deltaBytes > 0 ? 'text-warning' : cat.deltaBytes < 0 ? 'text-success' : 'text-muted'
                           }`}
                         >
                           {cat.deltaBytes > 0 ? `+${formatBytes(cat.deltaBytes)}` : cat.deltaBytes < 0 ? `-${formatBytes(Math.abs(cat.deltaBytes))}` : '0 B'}
                         </td>
-                        <td className="px-3 py-2 font-mono text-secondary">
+                        <td className="px-3 py-2 tabular-nums text-secondary">
                           {cat.deltaFiles > 0 ? `+${cat.deltaFiles}` : cat.deltaFiles}
                         </td>
                       </tr>
@@ -484,9 +471,9 @@ export const StorageHistoryView: React.FC = () => {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-elevated text-muted border-b border-border">
                     <tr>
-                      <th className="px-3 py-2">Directory Path</th>
-                      <th className="px-3 py-2">Baseline Size</th>
-                      <th className="px-3 py-2">Target Size</th>
+                      <th className="px-3 py-2">Folder</th>
+                      <th className="px-3 py-2">Before</th>
+                      <th className="px-3 py-2">After</th>
                       <th className="px-3 py-2">Growth</th>
                     </tr>
                   </thead>
@@ -500,14 +487,14 @@ export const StorageHistoryView: React.FC = () => {
                     ) : (
                       comparisonResult.directoryDeltas.map((dir) => (
                         <tr key={dir.path} className="hover:bg-elevated/40">
-                          <td className="px-3 py-2 font-mono text-primary truncate max-w-sm" title={dir.path}>
+                          <td className="px-3 py-2 tabular-nums text-primary truncate max-w-sm" title={dir.path}>
                             <Folder className="w-3.5 h-3.5 text-accent inline mr-1.5" />
                             {dir.path}
                           </td>
-                          <td className="px-3 py-2 font-mono text-secondary">{formatBytes(dir.baselineSizeBytes)}</td>
-                          <td className="px-3 py-2 font-mono text-secondary">{formatBytes(dir.targetSizeBytes)}</td>
+                          <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(dir.baselineSizeBytes)}</td>
+                          <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(dir.targetSizeBytes)}</td>
                           <td
-                            className={`px-3 py-2 font-mono font-medium ${
+                            className={`px-3 py-2 tabular-nums font-medium ${
                               dir.deltaBytes > 0 ? 'text-warning' : 'text-success'
                             }`}
                           >
@@ -546,10 +533,10 @@ export const StorageHistoryView: React.FC = () => {
                             <File className="w-3.5 h-3.5 text-success inline mr-1.5" />
                             {file.name}
                           </td>
-                          <td className="px-3 py-2 font-mono text-secondary truncate max-w-md" title={file.path}>
+                          <td className="px-3 py-2 tabular-nums text-secondary truncate max-w-md" title={file.path}>
                             {file.path}
                           </td>
-                          <td className="px-3 py-2 font-mono text-success font-medium">{formatBytes(file.sizeBytes)}</td>
+                          <td className="px-3 py-2 tabular-nums text-success font-medium">{formatBytes(file.sizeBytes)}</td>
                         </tr>
                       ))
                     )}
@@ -565,8 +552,8 @@ export const StorageHistoryView: React.FC = () => {
                   <thead className="bg-elevated text-muted border-b border-border">
                     <tr>
                       <th className="px-3 py-2">File</th>
-                      <th className="px-3 py-2">Previous Location</th>
-                      <th className="px-3 py-2">Previous Size</th>
+                      <th className="px-3 py-2">Was in</th>
+                      <th className="px-3 py-2">Size</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -583,10 +570,10 @@ export const StorageHistoryView: React.FC = () => {
                             <File className="w-3.5 h-3.5 text-danger inline mr-1.5" />
                             {file.name}
                           </td>
-                          <td className="px-3 py-2 font-mono text-secondary truncate max-w-md" title={file.path}>
+                          <td className="px-3 py-2 tabular-nums text-secondary truncate max-w-md" title={file.path}>
                             {file.path}
                           </td>
-                          <td className="px-3 py-2 font-mono text-danger font-medium">{formatBytes(file.sizeBytes)}</td>
+                          <td className="px-3 py-2 tabular-nums text-danger font-medium">{formatBytes(file.sizeBytes)}</td>
                         </tr>
                       ))
                     )}
@@ -603,9 +590,9 @@ export const StorageHistoryView: React.FC = () => {
                     <tr>
                       <th className="px-3 py-2">File</th>
                       <th className="px-3 py-2">Location</th>
-                      <th className="px-3 py-2">Baseline Size</th>
-                      <th className="px-3 py-2">Target Size</th>
-                      <th className="px-3 py-2">Size Delta</th>
+                      <th className="px-3 py-2">Before</th>
+                      <th className="px-3 py-2">After</th>
+                      <th className="px-3 py-2">Change</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -619,13 +606,13 @@ export const StorageHistoryView: React.FC = () => {
                       comparisonResult.modifiedFilesSample.map((file) => (
                         <tr key={file.path} className="hover:bg-elevated/40">
                           <td className="px-3 py-2 font-medium text-primary">{file.name}</td>
-                          <td className="px-3 py-2 font-mono text-secondary truncate max-w-xs" title={file.path}>
+                          <td className="px-3 py-2 tabular-nums text-secondary truncate max-w-xs" title={file.path}>
                             {file.path}
                           </td>
-                          <td className="px-3 py-2 font-mono text-secondary">{formatBytes(file.baselineSizeBytes)}</td>
-                          <td className="px-3 py-2 font-mono text-secondary">{formatBytes(file.targetSizeBytes)}</td>
+                          <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(file.baselineSizeBytes)}</td>
+                          <td className="px-3 py-2 tabular-nums text-secondary">{formatBytes(file.targetSizeBytes)}</td>
                           <td
-                            className={`px-3 py-2 font-mono font-medium ${
+                            className={`px-3 py-2 tabular-nums font-medium ${
                               file.sizeDeltaBytes > 0 ? 'text-warning' : 'text-success'
                             }`}
                           >
@@ -646,8 +633,8 @@ export const StorageHistoryView: React.FC = () => {
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-xs font-semibold text-primary uppercase tracking-wider">
-              Recorded Scan Sessions
+            <h2 className="text-xs font-semibold text-primary ">
+              Scans
             </h2>
             {sessionsPage && (
               <Badge variant="neutral" size="sm">
@@ -665,7 +652,7 @@ export const StorageHistoryView: React.FC = () => {
                 onChange={(e) => handleFilterDrive(e.target.value)}
                 className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary focus:outline-none focus:border-accent"
               >
-                <option value="ALL">All Drives</option>
+                <option value="ALL">All drives</option>
                 {drives.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} ({d.driveLetter || d.mountPoint})
@@ -679,9 +666,9 @@ export const StorageHistoryView: React.FC = () => {
               onChange={(e) => handleFilterStatus(e.target.value)}
               className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary focus:outline-none focus:border-accent"
             >
-              <option value="ALL">All Statuses</option>
+              <option value="ALL">Any status</option>
               <option value="completed">Completed</option>
-              <option value="completed_with_errors">With Errors</option>
+              <option value="completed_with_errors">With skipped items</option>
               <option value="interrupted">Interrupted</option>
               <option value="cancelled">Cancelled</option>
             </select>
@@ -689,7 +676,7 @@ export const StorageHistoryView: React.FC = () => {
             {/* Pagination Controls */}
             {sessionsPage && sessionsPage.totalPages > 1 && (
               <div className="flex items-center gap-1 ml-2">
-                <span className="text-muted font-mono text-[11px] mr-1">
+                <span className="text-muted tabular-nums text-2xs mr-1">
                   {currentPage} / {sessionsPage.totalPages}
                 </span>
                 <Button
@@ -714,7 +701,7 @@ export const StorageHistoryView: React.FC = () => {
         <DataTable
           columns={columns}
           data={sessionsPage?.items || []}
-          emptyMessage="No historical scan sessions recorded yet. Completed scans will automatically be logged and indexed here."
+          emptyMessage="Your finished scans appear here."
         />
       </div>
 
@@ -734,7 +721,7 @@ export const StorageHistoryView: React.FC = () => {
                     setBaselineSessionId(selectedSessionDetails.session.id);
                     clearSelectedSession();
                   }}
-                  className="px-2.5 py-1 text-xs font-mono bg-elevated hover:bg-accent hover:text-white rounded border border-border text-secondary transition-colors"
+                  className="px-2.5 py-1 text-xs tabular-nums bg-elevated hover:bg-accent hover:text-on-accent rounded border border-border text-secondary transition-colors"
                 >
                   Set as Baseline (A)
                 </button>
@@ -743,7 +730,7 @@ export const StorageHistoryView: React.FC = () => {
                     setTargetSessionId(selectedSessionDetails.session.id);
                     clearSelectedSession();
                   }}
-                  className="px-2.5 py-1 text-xs font-mono bg-elevated hover:bg-warning hover:text-black rounded border border-border text-secondary transition-colors"
+                  className="px-2.5 py-1 text-xs tabular-nums bg-elevated hover:bg-warning hover:text-black rounded border border-border text-secondary transition-colors"
                 >
                   Set as Target (B)
                 </button>
@@ -758,34 +745,34 @@ export const StorageHistoryView: React.FC = () => {
             {/* Overview Stats */}
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted block text-[10px] uppercase">Total Size</span>
-                <span className="font-mono font-semibold text-primary text-sm mt-0.5 block">
+                <span className="text-muted block text-3xs ">Total size</span>
+                <span className="font-semibold tabular-nums text-primary text-sm mt-0.5 block">
                   {formatBytes(selectedSessionDetails.session.totalBytes)}
                 </span>
               </div>
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted block text-[10px] uppercase">Files Indexed</span>
-                <span className="font-mono font-semibold text-primary text-sm mt-0.5 block">
+                <span className="text-muted block text-3xs ">Files</span>
+                <span className="font-semibold tabular-nums text-primary text-sm mt-0.5 block">
                   {formatNumber(selectedSessionDetails.session.totalFiles)}
                 </span>
               </div>
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted block text-[10px] uppercase">Status</span>
+                <span className="text-muted block text-3xs ">Status</span>
                 <div className="mt-1">{getStatusBadge(selectedSessionDetails.session.status)}</div>
               </div>
             </div>
 
             {/* Category Breakdown */}
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-primary uppercase tracking-wider">
+              <h3 className="text-xs font-semibold text-primary ">
                 Category Distribution
               </h3>
               <div className="space-y-1.5">
                 {selectedSessionDetails.categories.map((c) => (
                   <div key={c.category} className="p-2 bg-elevated border border-border rounded text-xs space-y-1">
                     <div className="flex justify-between items-center">
-                      <span className="font-medium text-primary capitalize">{c.category.replace(/_/g, ' ')}</span>
-                      <div className="font-mono text-secondary flex items-center gap-2">
+                      <span className="font-medium text-primary capitalize">{categoryLabel(c.category)}</span>
+                      <div className="tabular-nums text-secondary flex items-center gap-2">
                         <span>{formatBytes(c.totalBytes)}</span>
                         <span className="text-muted">({c.percentageBytes.toFixed(1)}%)</span>
                       </div>
@@ -804,7 +791,7 @@ export const StorageHistoryView: React.FC = () => {
             {/* Top Directories */}
             {selectedSessionDetails.topDirectories.length > 0 && (
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-primary uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-primary ">
                   Largest Directories
                 </h3>
                 <div className="border border-border rounded overflow-hidden">
@@ -819,11 +806,11 @@ export const StorageHistoryView: React.FC = () => {
                     <tbody className="divide-y divide-border">
                       {selectedSessionDetails.topDirectories.map((dir) => (
                         <tr key={dir.path} className="hover:bg-elevated/40">
-                          <td className="px-3 py-1.5 font-mono text-primary truncate max-w-xs" title={dir.path}>
+                          <td className="px-3 py-1.5 tabular-nums text-primary truncate max-w-xs" title={dir.path}>
                             {dir.name || dir.path}
                           </td>
-                          <td className="px-3 py-1.5 font-mono text-secondary">{formatNumber(dir.fileCount)}</td>
-                          <td className="px-3 py-1.5 font-mono text-accent font-medium">
+                          <td className="px-3 py-1.5 tabular-nums text-secondary">{formatNumber(dir.fileCount)}</td>
+                          <td className="px-3 py-1.5 tabular-nums text-accent font-medium">
                             {formatBytes(dir.totalSizeBytes)}
                           </td>
                         </tr>
@@ -841,8 +828,8 @@ export const StorageHistoryView: React.FC = () => {
       <Modal
         isOpen={isSnapshotModalOpen}
         onClose={() => setIsSnapshotModalOpen(false)}
-        title="Record Storage Snapshot"
-        description="Save an immutable point-in-time capacity checkpoint for historical trend analysis."
+        title="Save a snapshot"
+        description="Saves today's totals so you can compare them later."
         maxWidth="md"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -862,7 +849,7 @@ export const StorageHistoryView: React.FC = () => {
       >
         <div className="space-y-3">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-secondary">Target Drive Volume</label>
+            <label className="text-xs font-medium text-secondary">Drive</label>
             <select
               value={snapshotDriveId}
               onChange={(e) => setSnapshotDriveId(e.target.value)}
@@ -877,7 +864,7 @@ export const StorageHistoryView: React.FC = () => {
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-secondary">Snapshot Label</label>
+            <label className="text-xs font-medium text-secondary">Name</label>
             <input
               type="text"
               value={snapshotLabel}
@@ -893,8 +880,8 @@ export const StorageHistoryView: React.FC = () => {
       <Modal
         isOpen={Boolean(pendingDeleteSessionId)}
         onClose={() => setPendingDeleteSessionId(null)}
-        title="Delete Scan Session"
-        description="Remove this historical scan session and its indexed file metadata from SQLite."
+        title="Delete this scan?"
+        description="Removes this scan from your history. Your files are not touched."
         maxWidth="sm"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -918,7 +905,7 @@ export const StorageHistoryView: React.FC = () => {
       >
         <p className="text-xs text-secondary leading-relaxed">
           Permanently purge indexed records for session{' '}
-          <code className="font-mono text-primary font-semibold">
+          <code className="tabular-nums text-primary font-semibold">
             {pendingDeleteSessionId?.slice(0, 8)}
           </code>
           ? Files on disk are unaffected.

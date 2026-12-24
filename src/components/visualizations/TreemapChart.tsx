@@ -1,345 +1,156 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
+// Adds .transition(); release builds drop it unless it is imported by name.
+import 'd3-transition';
 import type { HierarchicalNode } from '../../types/bindings';
+import { categoryColor } from '../../utils/categories';
 import { formatBytes } from '../../utils/formatters';
-import { Button } from '../common/Button';
 import {
-  RotateCcw,
-  ArrowUp,
-  ChevronRight,
-  FolderTree,
-} from 'lucide-react';
+  CategoryLegend,
+  CHART_HEIGHT,
+  FolderToolbar,
+  NodeTooltip,
+  useChartWidth,
+  type FolderChartProps,
+  type HoveredNode,
+} from './chartParts';
 
-interface TreemapProps {
-  data: HierarchicalNode;
-  onDrillDown: (path: string) => void;
-  onNavigateUp: () => void;
-  onReset: () => void;
-  breadcrumbs: string[];
+interface TreemapProps extends FolderChartProps {
   maxDepth: number;
   onSetMaxDepth: (depth: number) => void;
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  developer: '#E5A54B',
-  os: '#5687E8',
-  applications: '#8B5CF6',
-  videos: '#EF4444',
-  images: '#06B6D4',
-  audio: '#10B981',
-  documents: '#3B82F6',
-  archives: '#F59E0B',
-  temporary: '#DC2626',
-  gaming: '#EC4899',
-  vm_emulators: '#6366F1',
-  drive_root: '#1F242C',
-  unknown: '#323842',
-};
+type Tile = d3.HierarchyRectangularNode<HierarchicalNode>;
 
-export const TreemapChart: React.FC<TreemapProps> = ({
-  data,
-  onDrillDown,
-  onNavigateUp,
-  onReset,
-  breadcrumbs,
-  maxDepth,
-  onSetMaxDepth,
-}) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+const canOpen = (tile: Tile) => tile.data.isDirectory && !tile.data.isSynthetic;
+
+/** Every folder as a box sized by the space it uses. Opening one zooms into it. */
+export const TreemapChart: React.FC<TreemapProps> = ({ data, maxDepth, onSetMaxDepth, ...nav }) => {
+  const { onDrillDown } = nav;
+  const { ref, width } = useChartWidth();
   const svgRef = useRef<SVGSVGElement>(null);
-  const [tooltip, setTooltip] = useState<{
-    visible: boolean;
-    x: number;
-    y: number;
-    name: string;
-    path: string;
-    size: number;
-    category: string;
-    percentage: number;
-    isDirectory: boolean;
-  } | null>(null);
-
-  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
-    width: 800,
-    height: 480,
-  });
+  const zoomFrom = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [hovered, setHovered] = useState<HoveredNode | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = entry.contentRect.width;
-        const h = Math.max(entry.contentRect.height, 480);
-        if (w > 0) {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => {
-            setDimensions({ width: w, height: h });
-          }, 100);
-        }
-      }
-    });
-    observer.observe(containerRef.current);
-    return () => {
-      if (timer) clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, []);
+    if (!svgRef.current || width < 100) return;
+    setHovered(null);
 
-  useEffect(() => {
-    if (!svgRef.current || !data) return;
-
-    const width = dimensions.width;
-    const height = dimensions.height;
+    const root = d3
+      .hierarchy<HierarchicalNode>(data)
+      .sum((d) => (d.children?.length ? 0 : d.value))
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    const layout = d3
+      .treemap<HierarchicalNode>()
+      .size([width, CHART_HEIGHT])
+      .paddingOuter(4)
+      .paddingTop((d) => (d.depth === 0 ? 4 : d.x1 - d.x0 > 44 && d.y1 - d.y0 > 40 ? 24 : 4))
+      .paddingInner(3)
+      .round(true)(root);
+    const total = root.value || 1;
 
     const svg = d3.select(svgRef.current);
     svg.selectAll('*').remove();
+    const stage = svg.append('g');
+    const from = zoomFrom.current;
+    zoomFrom.current = null;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still) {
+      // Open out of the folder that was clicked, or settle in from slightly closer.
+      const start = from
+        ? `translate(${from.x},${from.y}) scale(${from.w / width},${from.h / CHART_HEIGHT})`
+        : `translate(${-width * 0.015},${-CHART_HEIGHT * 0.015}) scale(1.03)`;
+      stage
+        .attr('transform', start)
+        .style('opacity', from ? 0.3 : 0)
+        .transition()
+        .duration(from ? 480 : 380)
+        .ease(d3.easeCubicOut)
+        .attr('transform', 'translate(0,0) scale(1)')
+        .style('opacity', 1);
+    }
 
-    svg.attr('viewBox', `0 0 ${width} ${height}`).attr('width', width).attr('height', height);
+    const open = (tile: Tile) => {
+      if (!canOpen(tile)) return;
+      zoomFrom.current = { x: tile.x0, y: tile.y0, w: tile.x1 - tile.x0, h: tile.y1 - tile.y0 };
+      onDrillDown(tile.data.path);
+    };
+    const show = (tile: Tile, x: number, y: number) =>
+      setHovered({ node: tile.data, bytes: tile.value ?? 0, share: ((tile.value ?? 0) / total) * 100, x, y });
 
-    // Create D3 Hierarchy
-    const root = d3
-      .hierarchy<HierarchicalNode>(data)
-      .sum((d) => (d.children && d.children.length > 0 ? 0 : d.value))
-      .sort((a, b) => (b.value || 0) - (a.value || 0));
-
-    // Construct Treemap Layout with squarified padding
-    const treemapLayout = d3
-      .treemap<HierarchicalNode>()
-      .size([width, height])
-      .paddingOuter(4)
-      .paddingTop(20)
-      .paddingInner(2)
-      .round(true);
-
-    treemapLayout(root);
-
-    const totalRootValue = root.value || 1;
-
-    // Render Tile Groups
-    const rectangularNodes = root
-      .descendants()
-      .filter((d) => d.depth > 0) as unknown as d3.HierarchyRectangularNode<HierarchicalNode>[];
-
-    const nodes = svg
-      .selectAll<SVGGElement, d3.HierarchyRectangularNode<HierarchicalNode>>('g')
-      .data(rectangularNodes)
-      .enter()
-      .append('g')
+    const tiles = stage
+      .selectAll<SVGGElement, Tile>('g')
+      .data(layout.descendants().filter((d) => d.depth > 0 && d.x1 > d.x0 && d.y1 > d.y0))
+      .join('g')
       .attr('transform', (d) => `translate(${d.x0},${d.y0})`)
-      .attr('class', 'cursor-pointer select-none transition-opacity')
-      .on('click', (_event, d) => {
-        if (d.data.isDirectory && !d.data.isSynthetic && d.data.path !== data.path) {
-          onDrillDown(d.data.path);
-        }
+      .attr('class', (d) => `treemap-tile outline-none ${canOpen(d) ? 'cursor-pointer' : ''}`)
+      .attr('role', (d) => (canOpen(d) ? 'button' : 'img'))
+      .attr('tabindex', (d) => (d.depth === 1 && canOpen(d) ? 0 : null))
+      .attr('aria-label', (d) => `${d.data.name}, ${formatBytes(d.value ?? 0)}`)
+      .on('click', (_event, d) => open(d))
+      .on('keydown', (event: KeyboardEvent, d) => event.key === 'Enter' && open(d))
+      .on('pointermove', (event, d) => {
+        const [x, y] = d3.pointer(event, ref.current);
+        show(d, x, y);
       })
-      .on('mouseenter', (event, d) => {
-        const [mx, my] = d3.pointer(event, containerRef.current);
-        const pct = ((d.value || d.data.value) / totalRootValue) * 100;
-        setTooltip({
-          visible: true,
-          x: mx + 12,
-          y: my + 12,
-          name: d.data.name,
-          path: d.data.path,
-          size: d.value || d.data.value,
-          category: d.data.category || 'unknown',
-          percentage: pct,
-          isDirectory: d.data.isDirectory,
-        });
-      })
-      .on('mousemove', (event) => {
-        if (!containerRef.current) return;
-        const [mx, my] = d3.pointer(event, containerRef.current);
-        setTooltip((prev) => (prev ? { ...prev, x: mx + 12, y: my + 12 } : null));
-      })
-      .on('mouseleave', () => {
-        setTooltip(null);
-      });
+      .on('focus', (_event, d) => show(d, d.x0, d.y0))
+      .on('pointerleave blur', () => setHovered(null));
 
-    // Render Rectangles
-    nodes
+    tiles
       .append('rect')
-      .attr('width', (d) => Math.max(0, d.x1 - d.x0))
-      .attr('height', (d) => Math.max(0, d.y1 - d.y0))
-      .attr('rx', 3)
-      .attr('fill', (d) => {
-        const cat = d.data.category || 'unknown';
-        return CATEGORY_COLORS[cat] || '#22262C';
-      })
-      .attr('fill-opacity', (d) => (d.data.isDirectory ? 0.35 : 0.85))
-      .attr('stroke', '#101114')
-      .attr('stroke-width', 1.5)
-      .attr('class', 'hover:brightness-125 transition-all');
+      .attr('width', (d) => d.x1 - d.x0)
+      .attr('height', (d) => d.y1 - d.y0)
+      .attr('rx', (d) => Math.min(6, (d.x1 - d.x0) / 4, (d.y1 - d.y0) / 4))
+      .attr('class', (d) => (d.children ? 'treemap-folder' : 'treemap-leaf'))
+      .style('fill', (d) => (d.children ? null : categoryColor(d.data.category)));
 
-    // Render Text Labels for sufficiently large boxes
-    nodes
-      .append('text')
-      .filter((d) => d.x1 - d.x0 > 45 && d.y1 - d.y0 > 24)
-      .attr('x', 5)
-      .attr('y', 14)
-      .attr('fill', '#F1F3F5')
-      .attr('font-size', '10px')
-      .attr('font-weight', '500')
-      .attr('font-family', 'sans-serif')
-      .text((d) => d.data.name)
-      .each(function (d) {
-        // Truncate text if it overflows the rectangle width
-        const self = d3.select(this);
-        const boxWidth = d.x1 - d.x0 - 8;
-        let textLength = (this as SVGTextElement).getComputedTextLength();
-        let text = d.data.name;
-        while (textLength > boxWidth && text.length > 3) {
-          text = text.slice(0, -2);
-          self.text(text + '…');
-          textLength = (this as SVGTextElement).getComputedTextLength();
-        }
-      });
+    const label = (cls: string, y: number, minWidth: number, minHeight: number, text: (d: Tile) => string) =>
+      tiles
+        .filter((d) => d.x1 - d.x0 > minWidth && d.y1 - d.y0 > minHeight)
+        .append('text')
+        .attr('x', 8)
+        .attr('y', y)
+        .attr('class', cls)
+        .text(text)
+        .each(function (d) {
+          const room = d.x1 - d.x0 - 14;
+          let value = text(d);
+          while (value.length > 2 && this.getComputedTextLength() > room) {
+            value = value.slice(0, -1);
+            this.textContent = `${value.trimEnd()}…`;
+          }
+        });
+    label('fill-primary text-[12px] font-medium', 17, 44, 22, (d) => d.data.name);
+    label('fill-secondary text-[11px] tabular-nums', 32, 56, 40, (d) => (d.children ? '' : formatBytes(d.value ?? 0, 1)));
 
-    // Sub-label with formatted size
-    nodes
-      .append('text')
-      .filter((d) => d.x1 - d.x0 > 55 && d.y1 - d.y0 > 38)
-      .attr('x', 5)
-      .attr('y', 27)
-      .attr('fill', '#9BA3AE')
-      .attr('font-size', '9px')
-      .attr('font-mono', 'true')
-      .text((d) => formatBytes(d.value || d.data.value));
-  }, [data, dimensions, onDrillDown]);
+    return () => {
+      stage.interrupt();
+    };
+  }, [data, width, onDrillDown, ref]);
 
   return (
-    <div className="space-y-2">
-      {/* 1. Chart Toolbar & Breadcrumbs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 bg-panel border border-border rounded-lg text-xs">
-        {/* Clickable Breadcrumbs */}
-        <div className="flex items-center gap-1 overflow-x-auto py-0.5 text-secondary font-mono text-[11px] max-w-xl">
-          <button
-            onClick={onReset}
-            className="hover:text-primary transition-colors flex items-center gap-1 shrink-0 font-sans"
+    <div className="space-y-4">
+      <FolderToolbar {...nav}>
+        <label className="flex items-center gap-2 text-2xs text-secondary">
+          Levels
+          <select
+            value={maxDepth}
+            onChange={(e) => onSetMaxDepth(Number(e.target.value))}
+            className="h-8 rounded border border-border bg-panel px-2 text-2xs text-primary"
           >
-            <FolderTree className="w-3.5 h-3.5 text-accent" />
-            <span>Root</span>
-          </button>
-
-          {breadcrumbs.map((crumb, idx) => {
-            const isLast = idx === breadcrumbs.length - 1;
-            const label = crumb.split(/[/\\]/).filter(Boolean).pop() || crumb;
-            return (
-              <React.Fragment key={crumb}>
-                <ChevronRight className="w-3 h-3 text-muted shrink-0" />
-                <button
-                  onClick={() => !isLast && onDrillDown(crumb)}
-                  disabled={isLast}
-                  className={`shrink-0 truncate max-w-[140px] transition-colors ${
-                    isLast ? 'text-primary font-semibold' : 'hover:text-primary'
-                  }`}
-                  title={crumb}
-                >
-                  {label}
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        {/* Zoom & Depth Controls */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 text-[11px] text-muted">
-            <span>Depth:</span>
             {[2, 3, 4].map((d) => (
-              <button
-                key={d}
-                onClick={() => onSetMaxDepth(d)}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors ${
-                  maxDepth === d
-                    ? 'bg-accent text-white font-semibold'
-                    : 'bg-elevated text-secondary hover:text-primary hover:bg-elevated/80'
-                }`}
-              >
-                {d}L
-              </button>
+              <option key={d} value={d}>
+                {d}
+              </option>
             ))}
-          </div>
-
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<ArrowUp className="w-3 h-3" />}
-            onClick={onNavigateUp}
-            disabled={breadcrumbs.length <= 1}
-            title="Navigate up one folder level"
-          >
-            Up
-          </Button>
-
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<RotateCcw className="w-3 h-3" />}
-            onClick={onReset}
-            title="Reset treemap view to disk root"
-          >
-            Reset
-          </Button>
-        </div>
+          </select>
+        </label>
+      </FolderToolbar>
+      <div ref={ref} className="relative overflow-hidden rounded-xl border border-border bg-panel" style={{ height: CHART_HEIGHT }}>
+        <svg ref={svgRef} width={width} height={CHART_HEIGHT} className="block" />
+        <NodeTooltip hovered={hovered} width={width} />
       </div>
-
-      {/* 2. D3 Treemap SVG Canvas */}
-      <div
-        ref={containerRef}
-        className="relative w-full h-[480px] bg-[#111316] border border-border rounded-lg overflow-hidden"
-      >
-        <svg ref={svgRef} className="w-full h-full block" />
-
-        {/* Hover Tooltip Overlay */}
-        {tooltip && tooltip.visible && (
-          <div
-            className="absolute pointer-events-none z-50 bg-panel border border-border shadow-xl rounded px-3 py-2 text-xs space-y-1 font-sans transition-all"
-            style={{
-              left: Math.min(tooltip.x, (containerRef.current?.clientWidth || 600) - 220),
-              top: Math.min(tooltip.y, (containerRef.current?.clientHeight || 400) - 100),
-            }}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-semibold text-primary truncate max-w-[160px]">
-                {tooltip.name}
-              </span>
-              <span className="font-mono text-accent font-semibold">
-                {formatBytes(tooltip.size)}
-              </span>
-            </div>
-
-            <div className="text-[11px] text-secondary font-mono truncate max-w-[200px]">
-              {tooltip.path}
-            </div>
-
-            <div className="flex items-center justify-between text-[10px] pt-1 border-t border-border/60 text-muted font-mono">
-              <span className="capitalize">{tooltip.category}</span>
-              <span>{tooltip.percentage.toFixed(1)}% of view</span>
-            </div>
-
-            {tooltip.isDirectory && (
-              <div className="text-[10px] text-accent font-medium italic pt-0.5">
-                Click to drill down into folder
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 3. Category Legend Bar */}
-      <div className="flex items-center gap-3 overflow-x-auto text-[11px] text-secondary px-1 py-0.5">
-        <span className="text-muted font-medium text-[10px] uppercase">Legend:</span>
-        {Object.entries(CATEGORY_COLORS)
-          .filter(([key]) => key !== 'drive_root')
-          .map(([category, color]) => (
-            <div key={category} className="flex items-center gap-1.5 shrink-0">
-              <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />
-              <span className="capitalize text-muted">{category.replace('_', ' ')}</span>
-            </div>
-          ))}
-      </div>
+      <CategoryLegend />
     </div>
   );
 };

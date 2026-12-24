@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { ThemePicker } from '../../components/common/ThemeSwitch';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Tabs } from '../../components/common/Tabs';
@@ -55,7 +57,7 @@ export const SettingsView: React.FC = () => {
     } else {
       setDbStatusBanner({
         ok: false,
-        title: 'Integrity Check Failed',
+        title: 'Problem found in the database',
         detail: res.error.message,
       });
     }
@@ -69,13 +71,13 @@ export const SettingsView: React.FC = () => {
       await fetchDbHealth();
       setDbStatusBanner({
         ok: res.data.ok,
-        title: 'Database Compacted (VACUUM & WAL Checkpoint)',
+        title: 'Database compacted',
         detail: `${res.data.message} (${formatBytes(res.data.previousBytes)} -> ${formatBytes(res.data.currentBytes)})`,
       });
     } else {
       setDbStatusBanner({
         ok: false,
-        title: 'Database VACUUM Failed',
+        title: 'Could not compact the database',
         detail: res.error.message,
       });
     }
@@ -83,19 +85,14 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-4 max-w-4xl">
-      {/* Header */}
-      <div className="pb-3 border-b border-border">
-        <h1 className="text-base font-semibold text-primary">Settings & Preferences</h1>
-        <p className="text-xs text-secondary mt-0.5">
-          Configure scanning boundaries, database maintenance, exclusions, and shortcuts
-        </p>
-      </div>
+      <PageHeader title="Settings" />
 
       <Tabs
         tabs={[
-          { id: 'general', label: 'General & Exclusions' },
-          { id: 'database', label: 'SQLite Database' },
-          { id: 'shortcuts', label: 'Keyboard Shortcuts' },
+          { id: 'general', label: 'General' },
+          { id: 'database', label: 'Database' },
+          { id: 'shortcuts', label: 'Shortcuts' },
+          { id: 'about', label: 'About' },
         ]}
         activeTab={activeTab}
         onChange={setActiveTab}
@@ -103,14 +100,22 @@ export const SettingsView: React.FC = () => {
 
       {activeTab === 'general' && (
         <div className="space-y-4">
+          <Card padding="md" className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xs font-semibold text-primary">Appearance</h2>
+              <p className="mt-0.5 text-2xs text-secondary">System follows your computer&apos;s setting.</p>
+            </div>
+            <ThemePicker />
+          </Card>
+
           {/* Exclusion Rules */}
           <Card padding="md" className="space-y-3">
             <div className="flex items-center gap-2 pb-2 border-b border-border">
               <FolderMinus className="w-4 h-4 text-warning" />
-              <h2 className="text-xs font-semibold text-primary">Filesystem Exclusions</h2>
+              <h2 className="text-xs font-semibold text-primary">Folders to skip</h2>
             </div>
             <p className="text-xs text-secondary">
-              Patterns and paths that the scanner will completely bypass during traversal:
+              The scanner leaves these out.
             </p>
 
             <form onSubmit={handleAddExclusion} className="flex gap-2">
@@ -118,24 +123,24 @@ export const SettingsView: React.FC = () => {
                 type="text"
                 value={newExclusion}
                 onChange={(e) => setNewExclusion(e.target.value)}
-                placeholder="e.g. C:\Users\Username\Private or **/node_modules/**"
+                placeholder="e.g. node_modules or /Users/you/Private"
                 className="flex-1 bg-elevated border border-border rounded px-3 py-1.5 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent"
               />
               <Button type="submit" variant="primary" size="sm">
-                Add Exclusion
+                Add
               </Button>
             </form>
 
             <div className="space-y-1.5 pt-2">
               {exclusions.length === 0 ? (
                 <div className="px-3 py-2 text-xs text-muted border border-dashed border-border rounded">
-                  No global exclusions configured. Rules added here automatically sync with the Scanner.
+                  Nothing is skipped.
                 </div>
               ) : (
                 exclusions.map((dir) => (
                   <div
                     key={dir}
-                    className="flex items-center justify-between px-3 py-2 bg-elevated border border-border rounded text-xs font-mono"
+                    className="flex items-center justify-between px-3 py-2 bg-elevated border border-border rounded text-xs tabular-nums"
                   >
                     <span className="text-primary truncate">{dir}</span>
                     <button
@@ -154,21 +159,21 @@ export const SettingsView: React.FC = () => {
           <Card padding="md" className="space-y-3">
             <div className="flex items-center gap-2 pb-2 border-b border-border">
               <Cpu className="w-4 h-4 text-accent" />
-              <h2 className="text-xs font-semibold text-primary">Scanner Engine Configuration</h2>
+              <h2 className="text-xs font-semibold text-primary">Scanner</h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3 bg-elevated border border-border rounded space-y-1">
-                <span className="font-semibold text-primary block">Parallel Threads</span>
-                <p className="text-secondary text-[11px]">
+                <span className="font-semibold text-primary block">Threads</span>
+                <p className="text-secondary text-2xs">
                   Uses 4 to 8 worker threads, based on this machine&apos;s {systemInfo?.cpuCount || 'available'} cores.
                 </p>
               </div>
 
               <div className="p-3 bg-elevated border border-border rounded space-y-1">
-                <span className="font-semibold text-primary block">Symlink Loop Protection</span>
-                <p className="text-secondary text-[11px]">
-                  Always enabled. Directory symlinks & NTFS junctions are never recursed.
+                <span className="font-semibold text-primary block">Links</span>
+                <p className="text-secondary text-2xs">
+                  Links to other folders are never followed, so nothing is counted twice.
                 </p>
               </div>
             </div>
@@ -180,32 +185,32 @@ export const SettingsView: React.FC = () => {
         <Card padding="md" className="space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-border">
             <Database className="w-4 h-4 text-success" />
-            <h2 className="text-xs font-semibold text-primary">SQLite Diagnostics & Storage</h2>
+            <h2 className="text-xs font-semibold text-primary">Scan database</h2>
           </div>
 
-          <div className="space-y-2 text-xs font-mono">
+          <div className="space-y-2 text-xs tabular-nums">
             <div className="p-3 bg-elevated border border-border rounded flex flex-col gap-1">
-              <span className="text-muted uppercase text-[10px] font-sans">Database Location</span>
+              <span className="text-muted text-3xs font-sans">Location</span>
               <span className="text-primary break-all">{dbHealth?.dbPath || 'Detecting...'}</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted uppercase text-[10px] font-sans block">Schema Version</span>
+                <span className="text-muted text-3xs font-sans block">Version</span>
                 <span className="text-primary font-semibold text-sm">v{dbHealth?.migrationVersion || 1}</span>
               </div>
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted uppercase text-[10px] font-sans block">Journal Mode</span>
-                <span className="text-success font-semibold text-sm">WAL (Write-Ahead)</span>
+                <span className="text-muted text-3xs font-sans block">Mode</span>
+                <span className="text-success font-semibold text-sm">Write-ahead log</span>
               </div>
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted uppercase text-[10px] font-sans block">Main DB Size</span>
+                <span className="text-muted text-3xs font-sans block">Size</span>
                 <span className="text-primary font-semibold text-sm">
                   {dbHealth?.dbSizeBytes != null ? formatBytes(dbHealth.dbSizeBytes) : '—'}
                 </span>
               </div>
               <div className="p-2.5 bg-elevated border border-border rounded">
-                <span className="text-muted uppercase text-[10px] font-sans block">WAL Journal</span>
+                <span className="text-muted text-3xs font-sans block">Log size</span>
                 <span className="text-secondary font-semibold text-sm">
                   {dbHealth?.walSizeBytes != null ? formatBytes(dbHealth.walSizeBytes) : '—'}
                 </span>
@@ -228,7 +233,7 @@ export const SettingsView: React.FC = () => {
               )}
               <div>
                 <div className="font-semibold">{dbStatusBanner.title}</div>
-                <div className="text-[11px] opacity-90 font-mono mt-0.5">{dbStatusBanner.detail}</div>
+                <div className="text-2xs opacity-90 tabular-nums mt-0.5">{dbStatusBanner.detail}</div>
               </div>
             </div>
           )}
@@ -240,7 +245,7 @@ export const SettingsView: React.FC = () => {
               loading={dbBusy}
               onClick={handleVerifyIntegrity}
             >
-              Verify Database Integrity
+              Check for problems
             </Button>
             <Button
               variant="secondary"
@@ -248,11 +253,11 @@ export const SettingsView: React.FC = () => {
               loading={dbBusy}
               onClick={handleVacuumDatabase}
             >
-              VACUUM Database
+              Compact
             </Button>
           </div>
-          <p className="text-[11px] text-secondary">
-            Files of 1 MB and up are indexed individually; smaller ones are counted per folder. Only the latest completed scan per drive keeps this detail, while preserving all historical summaries &amp; snapshots, and reclaims freed pages via SQLite incremental auto-vacuum.
+          <p className="text-2xs text-secondary">
+            Files of 1 MB and up are indexed individually; smaller ones are counted per folder. The latest scan of each drive keeps this detail; older scans keep their totals.
           </p>
         </Card>
       )}
@@ -261,41 +266,65 @@ export const SettingsView: React.FC = () => {
         <Card padding="md" className="space-y-3">
           <div className="flex items-center gap-2 pb-2 border-b border-border">
             <Keyboard className="w-4 h-4 text-accent" />
-            <h2 className="text-xs font-semibold text-primary">Desktop Keyboard Shortcuts</h2>
+            <h2 className="text-xs font-semibold text-primary">Keyboard shortcuts</h2>
           </div>
 
           <div className="divide-y divide-border text-xs">
             <div className="py-2.5 flex items-center justify-between">
-              <span className="text-secondary">Open Command Palette / Quick Search</span>
-              <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-elevated border border-border text-primary">
+              <span className="text-secondary">Search</span>
+              <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
                 ⌘K / Ctrl+K
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
-              <span className="text-secondary">Close Dialog or Modal</span>
-              <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-elevated border border-border text-primary">
+              <span className="text-secondary">Close a dialog</span>
+              <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
                 Escape
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
-              <span className="text-secondary">Go to Dashboard</span>
-              <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-elevated border border-border text-primary">
+              <span className="text-secondary">Dashboard</span>
+              <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
                 ⌘1
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
-              <span className="text-secondary">Go to Drive Explorer</span>
-              <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-elevated border border-border text-primary">
+              <span className="text-secondary">Drive Explorer</span>
+              <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
                 ⌘2
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
-              <span className="text-secondary">Refresh Discovered Volumes</span>
-              <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-elevated border border-border text-primary">
+              <span className="text-secondary">Refresh drives</span>
+              <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
                 ⌘R
               </kbd>
             </div>
           </div>
+        </Card>
+      )}
+
+      {activeTab === 'about' && (
+        <Card padding="md">
+          <h2 className="text-sm font-semibold tracking-tight">DiskAtlas {systemInfo?.appVersion}</h2>
+          <p className="mt-1 text-2xs text-secondary">
+            Free and open source under the MIT licence. Your file names and sizes never leave this computer.
+          </p>
+          {systemInfo && (
+            <dl className="mt-4 divide-y divide-border border-t border-border text-xs">
+              {[
+                ['Computer', systemInfo.hostName],
+                ['System', `${systemInfo.osName} ${systemInfo.osVersion}`],
+                ['Processor', `${systemInfo.arch}, ${systemInfo.cpuCount} cores`],
+                ['Memory', formatBytes(systemInfo.totalMemoryBytes, 0)],
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between py-2.5">
+                  <dt className="text-secondary">{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </Card>
       )}
     </div>

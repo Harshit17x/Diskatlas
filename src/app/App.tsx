@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
+import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { Header } from '../components/layout/Header';
 import { Sidebar } from '../components/layout/Sidebar';
-import { StatusBar } from '../components/layout/StatusBar';
 import { CommandPalette } from '../components/layout/CommandPalette';
 import { DashboardView } from '../features/dashboard/DashboardView';
 import { DriveExplorerView } from '../features/explorer/DriveExplorerView';
@@ -21,18 +21,9 @@ import { useDriveStore } from '../stores/driveStore';
 import { useScanStore } from '../stores/scanStore';
 
 export const App: React.FC = () => {
-  const { activeTab, setActiveTab, theme } = useUIStore();
+  const { activeTab, setActiveTab } = useUIStore();
   const { fetchDrives, fetchSystemInfo, fetchDbHealth } = useDriveStore();
   const { setupEventListeners } = useScanStore();
-
-  // Sync theme class to document element
-  useEffect(() => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [theme]);
 
   // Initial core system discovery
   useEffect(() => {
@@ -153,18 +144,19 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-canvas text-primary">
+    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-primary">
       <CommandPalette />
       <DriveDetailsModal />
       <ScanModal />
-      <Header />
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
-        <main className="flex-1 overflow-y-auto p-5 bg-canvas">
-          <div className="max-w-6xl mx-auto">{renderContent()}</div>
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header />
+        <main key={activeTab} className="flex-1 overflow-y-auto px-8 py-7">
+          <div className="page-enter mx-auto max-w-6xl">
+            <ErrorBoundary>{renderContent()}</ErrorBoundary>
+          </div>
         </main>
       </div>
-      <StatusBar />
     </div>
   );
 };

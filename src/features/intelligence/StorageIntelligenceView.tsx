@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { SessionSelect } from '../../components/common/SessionSelect';
+import { categoryLabel } from '../../utils/categories';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -9,8 +12,6 @@ import { useIntelligenceStore } from '../../stores/intelligenceStore';
 import { useHistoryStore } from '../../stores/historyStore';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
-  Brain,
-  ShieldCheck,
   ShieldAlert,
   AlertTriangle,
   RotateCw,
@@ -40,7 +41,7 @@ export const StorageIntelligenceView: React.FC = () => {
     setSelectedSessionId,
   } = useIntelligenceStore();
 
-  const { sessionsPage, fetchSessions } = useHistoryStore();
+  const { fetchSessions } = useHistoryStore();
   const [expandedRecId, setExpandedRecId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,15 +77,15 @@ export const StorageIntelligenceView: React.FC = () => {
   const getGroupBadge = (group: string) => {
     switch (group) {
       case 'safe_to_review':
-        return <Badge variant="success" size="sm">Safe to Review</Badge>;
+        return <Badge variant="success" size="sm">Safe to clean up</Badge>;
       case 'review_required':
-        return <Badge variant="warning" size="sm">Review Required</Badge>;
+        return <Badge variant="warning" size="sm">Check first</Badge>;
       case 'system_protected':
-        return <Badge variant="danger" size="sm">System Protected</Badge>;
+        return <Badge variant="danger" size="sm">System</Badge>;
       case 'move_or_archive':
-        return <Badge variant="accent" size="sm">Move or Archive</Badge>;
+        return <Badge variant="accent" size="sm">Move elsewhere</Badge>;
       case 'uninstall_official':
-        return <Badge variant="neutral" size="sm">Official Uninstall</Badge>;
+        return <Badge variant="neutral" size="sm">Uninstall</Badge>;
       default:
         return <Badge variant="neutral" size="sm">{group}</Badge>;
     }
@@ -94,13 +95,13 @@ export const StorageIntelligenceView: React.FC = () => {
     switch (risk) {
       case 'none':
       case 'low':
-        return <Badge variant="success" size="sm">Low Risk</Badge>;
+        return <Badge variant="success" size="sm">Low risk</Badge>;
       case 'moderate':
-        return <Badge variant="warning" size="sm">Moderate Risk</Badge>;
+        return <Badge variant="warning" size="sm">Medium risk</Badge>;
       case 'high':
-        return <Badge variant="danger" size="sm">High Risk</Badge>;
+        return <Badge variant="danger" size="sm">High risk</Badge>;
       case 'critical':
-        return <Badge variant="danger" size="sm">Critical (Do Not Delete)</Badge>;
+        return <Badge variant="danger" size="sm">Do not delete</Badge>;
       default:
         return <Badge variant="neutral" size="sm">{risk}</Badge>;
     }
@@ -120,7 +121,7 @@ export const StorageIntelligenceView: React.FC = () => {
   const consumerColumns: ColumnDef<StorageConsumer>[] = [
     {
       accessorKey: 'name',
-      header: 'Consumer Name',
+      header: 'Name',
       cell: ({ row }) => (
         <span className="font-sans font-medium text-primary truncate block max-w-xs" title={row.original.path}>
           {row.original.name}
@@ -130,33 +131,33 @@ export const StorageIntelligenceView: React.FC = () => {
     {
       accessorKey: 'category',
       header: 'Category',
-      cell: ({ getValue }) => <Badge variant="neutral" size="sm">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <Badge variant="neutral" size="sm">{categoryLabel(String(getValue()))}</Badge>,
     },
     {
       accessorKey: 'sizeBytes',
-      header: 'Storage Footprint',
+      header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-semibold text-xs">
+        <span className="tabular-nums text-accent font-semibold text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
     },
     {
       accessorKey: 'percentageOfUsed',
-      header: '% of Scanned',
+      header: 'Share',
       cell: ({ getValue }) => (
-        <span className="font-mono text-secondary text-xs">
+        <span className="tabular-nums text-secondary text-xs">
           {Number(getValue()).toFixed(1)}%
         </span>
       ),
     },
     {
       accessorKey: 'explanation',
-      header: 'Storage Explanation',
+      header: 'Why it is large',
       cell: ({ row }) => (
         <div className="max-w-md space-y-0.5">
           <span className="text-secondary text-xs block">{row.original.explanation}</span>
-          <span className="font-mono text-muted text-[10px] truncate block" title={row.original.path}>
+          <span className="tabular-nums text-muted text-3xs truncate block" title={row.original.path}>
             {row.original.path}
           </span>
         </div>
@@ -165,35 +166,13 @@ export const StorageIntelligenceView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 1. Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded bg-accent/10 border border-accent/30 text-accent">
-            <Brain className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold text-primary">Storage Intelligence & Ownership Engine</h1>
-            <p className="text-xs text-secondary mt-0.5">
-              Deterministic explanations of disk consumption, recoverable space estimates, and safety classifications
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Target Session Selector */}
-          <select
-            value={selectedSessionId || ''}
-            onChange={(e) => handleSessionChange(e.target.value)}
-            className="bg-panel border border-border rounded px-2.5 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
-          >
-            <option value="">Latest Completed Scan</option>
-            {sessionsPage?.items.map((s) => (
-              <option key={s.id} value={s.id}>
-                Session {s.id.slice(0, 8)} ({s.driveId} • {formatBytes(s.totalBytes)})
-              </option>
-            ))}
-          </select>
+      <PageHeader
+        title="Recommendations"
+        description="What could be removed, and what would happen if you did. Nothing is deleted from here."
+      >
+          <SessionSelect value={selectedSessionId} onChange={handleSessionChange} />
 
           <Button
             variant="secondary"
@@ -204,71 +183,58 @@ export const StorageIntelligenceView: React.FC = () => {
           >
             Refresh
           </Button>
-        </div>
-      </div>
-
-      {/* 2. Safety Philosophy Banner */}
-      <div className="p-3 bg-panel border border-border rounded flex items-start gap-2.5 text-xs text-secondary">
-        <ShieldCheck className="w-4 h-4 text-success shrink-0 mt-0.5" />
-        <div className="space-y-0.5 text-[11px] leading-relaxed">
-          <span className="font-semibold text-primary block">Storage Ownership Principles:</span>
-          <p>
-            DiskAtlas explains <em>what</em> consumes storage and <em>why</em>. Confidence scores are strictly evidence-backed.
-            System-critical partitions are quarantined with zero recoverable claim. No automated cleanup or background deletion is ever executed.
-          </p>
-        </div>
-      </div>
+      </PageHeader>
 
       {/* 3. Reclaimable Metrics Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <Card padding="md">
-          <span className="text-[11px] text-muted uppercase font-semibold">Total Scanned</span>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Scanned</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(profile?.totalScannedBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted font-mono">Volume {profile?.driveId || '—'}</span>
+          <span className="mt-1 block text-2xs text-muted tabular-nums">{profile?.driveId || '—'}</span>
         </Card>
 
         <Card padding="md">
-          <span className="text-[11px] text-success uppercase font-semibold flex items-center gap-1.5">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">
             <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-            Safe to Review
+            Safe to clean up
           </span>
-          <div className="text-xl font-bold font-mono text-success mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(profile?.safeReclaimableBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted">Low-risk redundant data</span>
+          <span className="mt-1 block text-2xs text-muted">Can be created again</span>
         </Card>
 
         <Card padding="md">
-          <span className="text-[11px] text-warning uppercase font-semibold flex items-center gap-1.5">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">
             <AlertTriangle className="w-3.5 h-3.5 text-warning" />
-            Review Required
+            Check first
           </span>
-          <div className="text-xl font-bold font-mono text-warning mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(profile?.reviewRequiredBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted">User decision needed</span>
+          <span className="mt-1 block text-2xs text-muted">You decide</span>
         </Card>
 
         <Card padding="md">
-          <span className="text-[11px] text-danger uppercase font-semibold flex items-center gap-1.5">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">
             <ShieldAlert className="w-3.5 h-3.5 text-danger" />
-            System Protected
+            System
           </span>
-          <div className="text-xl font-bold font-mono text-danger mt-1">
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(profile?.systemProtectedBytes ?? 0)}
           </div>
-          <span className="text-[11px] text-muted">Strictly quarantined (0 B reclaimable)</span>
+          <span className="mt-1 block text-2xs text-muted">Cannot be removed</span>
         </Card>
       </div>
 
-      {/* 4. Main Macro Storage Findings */}
+      {/* 4. Main What stands out */}
       {profile?.findings && profile.findings.length > 0 && (
         <div className="space-y-2">
-          <h2 className="text-xs font-semibold text-primary uppercase tracking-wider flex items-center gap-1.5">
+          <h2 className="text-xs font-semibold text-primary flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-accent" />
-            Macro Storage Findings
+            What stands out
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -284,17 +250,17 @@ export const StorageIntelligenceView: React.FC = () => {
                       variant={finding.severity === 'info' ? 'accent' : 'warning'}
                       size="sm"
                     >
-                      {finding.severity.toUpperCase()}
+                      {finding.severity === 'info' ? 'Note' : finding.severity === 'advisory' ? 'Worth a look' : 'Warning'}
                     </Badge>
                   </div>
-                  <p className="text-[11px] text-secondary leading-relaxed">
+                  <p className="text-2xs text-secondary leading-relaxed">
                     {finding.description}
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-border/60 flex items-center justify-between text-[11px] text-muted font-mono">
-                  <span>Impact: {formatBytes(finding.impactBytes)}</span>
-                  <span>{finding.affectedItemsCount} items</span>
+                <div className="pt-2 border-t border-border/60 flex items-center justify-between text-2xs text-muted tabular-nums">
+                  <span>{formatBytes(finding.impactBytes)}</span>
+                  <span>{finding.affectedItemsCount} {finding.affectedItemsCount === 1 ? 'item' : 'items'}</span>
                 </div>
               </div>
             ))}
@@ -306,11 +272,11 @@ export const StorageIntelligenceView: React.FC = () => {
       {profile?.largestConsumers && profile.largestConsumers.length > 0 && (
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-primary uppercase tracking-wider flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold text-primary flex items-center gap-1.5">
               <HardDrive className="w-3.5 h-3.5 text-secondary" />
-              Largest Storage Consumers & Explanations
+              Largest items
             </h2>
-            <span className="text-[11px] text-muted">Top space allocations</span>
+            <span className="text-2xs text-muted"></span>
           </div>
 
           <DataTable
@@ -324,12 +290,12 @@ export const StorageIntelligenceView: React.FC = () => {
       <div className="space-y-3 pt-3 border-t border-border">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-xs font-semibold text-primary uppercase tracking-wider flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold text-primary flex items-center gap-1.5">
               <FolderLock className="w-3.5 h-3.5 text-accent" />
               Evidence-Backed Recommendations ({recommendations?.totalItems ?? 0})
             </h2>
-            <p className="text-[11px] text-muted">
-              Classified into 5 recommendation groups with exact path, expected consequences, and recovery estimates
+            <p className="text-2xs text-muted">
+              What each item is, and what happens if you remove it
             </p>
           </div>
 
@@ -338,13 +304,13 @@ export const StorageIntelligenceView: React.FC = () => {
             <select
               value={query.riskLevel || 'all'}
               onChange={(e) => handleRiskFilter(e.target.value)}
-              className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary font-mono focus:outline-none focus:border-accent"
+              className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
             >
-              <option value="all">All Risk Levels</option>
-              <option value="low">Low Risk</option>
-              <option value="moderate">Moderate Risk</option>
-              <option value="high">High Risk</option>
-              <option value="critical">Critical (System)</option>
+              <option value="all">Any risk</option>
+              <option value="low">Low risk</option>
+              <option value="moderate">Medium risk</option>
+              <option value="high">High risk</option>
+              <option value="critical">System</option>
             </select>
 
             {/* Search */}
@@ -352,10 +318,10 @@ export const StorageIntelligenceView: React.FC = () => {
               <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search path, reason..."
+                placeholder="Find an item"
                 value={query.search || ''}
                 onChange={(e) => handleSearch(e.target.value)}
-                className="w-full bg-panel border border-border rounded pl-8 pr-3 py-1 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent font-mono"
+                className="w-full bg-panel border border-border rounded pl-8 pr-3 py-1 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent tabular-nums"
               />
             </div>
           </div>
@@ -364,19 +330,19 @@ export const StorageIntelligenceView: React.FC = () => {
         {/* Group Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {[
-            { id: 'all', label: 'All Groups' },
-            { id: 'safe_to_review', label: 'Safe to Review' },
-            { id: 'review_required', label: 'Review Required' },
-            { id: 'system_protected', label: 'System Protected' },
-            { id: 'move_or_archive', label: 'Move or Archive' },
-            { id: 'uninstall_official', label: 'Official Uninstall' },
+            { id: 'all', label: 'All' },
+            { id: 'safe_to_review', label: 'Safe to clean up' },
+            { id: 'review_required', label: 'Check first' },
+            { id: 'system_protected', label: 'System' },
+            { id: 'move_or_archive', label: 'Move elsewhere' },
+            { id: 'uninstall_official', label: 'Uninstall' },
           ].map((grp) => (
             <button
               key={grp.id}
               onClick={() => handleGroupFilter(grp.id)}
               className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap ${
                 (query.group || 'all') === grp.id
-                  ? 'bg-accent text-white font-medium'
+                  ? 'bg-accent text-on-accent font-medium'
                   : 'bg-elevated text-secondary hover:text-primary hover:bg-elevated/80'
               }`}
             >
@@ -389,17 +355,17 @@ export const StorageIntelligenceView: React.FC = () => {
         {isLoadingRecommendations ? (
           <Card padding="lg" className="text-center py-10 space-y-2">
             <RotateCw className="w-6 h-6 text-accent animate-spin mx-auto" />
-            <h3 className="text-sm font-semibold text-primary">Evaluating Storage Intelligence Rules</h3>
+            <h3 className="text-sm font-semibold text-primary">Loading recommendations</h3>
             <p className="text-xs text-muted max-w-sm mx-auto">
-              Synthesizing recommendations against deterministic rules and risk tiers...
+              This takes a few seconds on a large drive.
             </p>
           </Card>
         ) : !recommendations || recommendations.items.length === 0 ? (
           <Card padding="lg" className="text-center py-10 space-y-2">
             <CheckCircle2 className="w-8 h-8 text-success mx-auto" />
-            <h3 className="text-sm font-semibold text-primary">No Recommendations for Selected Filters</h3>
+            <h3 className="text-sm font-semibold text-primary">Nothing matches these filters</h3>
             <p className="text-xs text-muted max-w-sm mx-auto">
-              No files matched the current recommendation group and risk level.
+              Try another group or risk level.
             </p>
           </Card>
         ) : (
@@ -414,7 +380,7 @@ export const StorageIntelligenceView: React.FC = () => {
                   {/* Top Bar: Name, Group, Risk, Recoverable */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2 overflow-hidden">
-                      <span className="font-semibold text-primary text-xs font-mono truncate" title={rec.path}>
+                      <span className="font-semibold text-primary text-xs tabular-nums truncate" title={rec.path}>
                         {rec.name}
                       </span>
                       {getGroupBadge(rec.group)}
@@ -422,13 +388,13 @@ export const StorageIntelligenceView: React.FC = () => {
                       {getConfidenceBadge(rec.confidence)}
                     </div>
 
-                    <div className="flex items-center gap-4 text-xs font-mono shrink-0">
+                    <div className="flex items-center gap-4 text-xs tabular-nums shrink-0">
                       <div>
-                        <span className="text-[10px] text-muted uppercase block">Size</span>
+                        <span className="text-3xs text-muted block">Size</span>
                         <span className="text-secondary">{formatBytes(rec.sizeBytes)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-accent uppercase font-semibold block">Recoverable</span>
+                        <span className="text-3xs text-accent font-semibold block">Frees</span>
                         <span className={`font-semibold ${rec.recoverableBytes > 0 ? 'text-success' : 'text-muted'}`}>
                           {formatBytes(rec.recoverableBytes)}
                         </span>
@@ -438,10 +404,10 @@ export const StorageIntelligenceView: React.FC = () => {
 
                   {/* Reason & Path */}
                   <div className="space-y-1 text-xs">
-                    <p className="text-primary font-medium text-[11px] leading-relaxed">
+                    <p className="text-primary font-medium text-2xs leading-relaxed">
                       {rec.reason}
                     </p>
-                    <span className="font-mono text-muted text-[10px] truncate block" title={rec.path}>
+                    <span className="tabular-nums text-muted text-3xs truncate block" title={rec.path}>
                       {rec.path}
                     </span>
                   </div>
@@ -450,18 +416,18 @@ export const StorageIntelligenceView: React.FC = () => {
                   <div className="pt-2 border-t border-border/60">
                     <button
                       onClick={() => setExpandedRecId(isExpanded ? null : rec.id)}
-                      className="flex items-center gap-1.5 text-[11px] text-secondary hover:text-primary transition-colors font-medium"
+                      className="flex items-center gap-1.5 text-2xs text-secondary hover:text-primary transition-colors font-medium"
                     >
                       {isExpanded ? (
                         <ChevronDown className="w-3.5 h-3.5 text-accent" />
                       ) : (
                         <ChevronRight className="w-3.5 h-3.5" />
                       )}
-                      <span>Actionable Guidance & Expected Consequences</span>
+                      <span>What to do and what happens</span>
                     </button>
 
                     {isExpanded && (
-                      <div className="mt-2 p-2.5 rounded bg-elevated border border-border/60 space-y-2 text-[11px]">
+                      <div className="mt-2 p-2.5 rounded bg-elevated border border-border/60 space-y-2 text-2xs">
                         <div className="space-y-0.5">
                           <span className="font-semibold text-primary flex items-center gap-1">
                             <ArrowRight className="w-3 h-3 text-accent" />

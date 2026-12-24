@@ -77,19 +77,19 @@ export const DriveDetailsModal: React.FC = () => {
     <Modal
       isOpen={isDetailModalOpen}
       onClose={closeDetailModal}
-      title={drive ? `${drive.name} — Hardware & Volume Diagnostics` : 'Inspecting Volume...'}
-      description="Low-level operating system storage parameters and volume descriptors"
+      title={drive ? drive.name : 'Drive'}
+      description="How this drive is connected and formatted"
       maxWidth="lg"
       footer={
         <Button variant="secondary" size="sm" onClick={closeDetailModal}>
-          Close Diagnostics
+          Close
         </Button>
       }
     >
       {isInspecting ? (
         <div className="flex flex-col items-center justify-center py-10 text-secondary">
           <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin mb-3"></div>
-          <p className="text-xs">Querying operating system volume descriptors...</p>
+          <p className="text-xs">Loading drive details</p>
         </div>
       ) : drive ? (
         <div className="space-y-4">
@@ -103,12 +103,12 @@ export const DriveDetailsModal: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-primary">{drive.name}</h3>
                   {drive.driveLetter && (
-                    <span className="text-xs font-mono text-accent font-bold">
+                    <span className="text-xs tabular-nums text-accent font-bold">
                       [{drive.driveLetter}]
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-secondary font-mono mt-0.5">{drive.mountPoint}</p>
+                <p className="text-xs text-secondary tabular-nums mt-0.5">{drive.mountPoint}</p>
               </div>
             </div>
 
@@ -116,34 +116,34 @@ export const DriveDetailsModal: React.FC = () => {
               <Badge variant={drive.isSystem ? 'accent' : 'neutral'} size="sm">
                 {formatDriveType(drive.driveType)}
               </Badge>
-              {drive.isReadOnly && <Badge variant="warning" size="sm">Read-Only</Badge>}
+              {drive.isReadOnly && <Badge variant="warning" size="sm">Read only</Badge>}
             </div>
           </div>
 
           {/* Capacity Diagnostic Section */}
           <div className="p-3 bg-elevated border border-border rounded space-y-2">
-            <span className="text-[10px] uppercase font-semibold text-muted tracking-wider block">
-              Storage Allocation Metrics
+            <span className="text-3xs font-semibold text-muted block">
+              Space
             </span>
 
             {drive.totalBytes !== null ? (
-              <div className="space-y-1.5 font-mono text-xs">
+              <div className="space-y-1.5 tabular-nums text-xs">
                 <div className="flex justify-between text-secondary">
-                  <span>Capacity:</span>
+                  <span>Capacity</span>
                   <span className="text-primary font-bold">
-                    {formatBytes(drive.totalBytes)} ({drive.totalBytes.toLocaleString()} bytes)
+                    {formatBytes(drive.totalBytes)}
                   </span>
                 </div>
                 <div className="flex justify-between text-secondary">
-                  <span>Used Space:</span>
+                  <span>Used</span>
                   <span className="text-primary">
                     {drive.usedBytes !== null ? formatBytes(drive.usedBytes) : '—'}
                     {drive.usedPercent !== null ? ` (${formatPercent(drive.usedPercent)})` : ''}
                   </span>
                 </div>
                 <div className="flex justify-between text-secondary">
-                  <span>Free Available:</span>
-                  <span className="text-success font-semibold">
+                  <span>Free</span>
+                  <span className="text-primary font-semibold">
                     {drive.availableBytes !== null ? formatBytes(drive.availableBytes) : '—'}
                   </span>
                 </div>
@@ -152,11 +152,7 @@ export const DriveDetailsModal: React.FC = () => {
                   <div className="h-1.5 w-full bg-canvas rounded-sm overflow-hidden border border-border mt-2">
                     <div
                       className={`h-full rounded-sm ${
-                        drive.usedPercent >= 90
-                          ? 'bg-danger'
-                          : drive.usedPercent >= 75
-                          ? 'bg-warning'
-                          : 'bg-accent'
+                        drive.usedPercent >= 90 ? 'bg-danger' : 'bg-accent'
                       }`}
                       style={{ width: `${Math.min(drive.usedPercent, 100)}%` }}
                     />
@@ -165,36 +161,36 @@ export const DriveDetailsModal: React.FC = () => {
               </div>
             ) : (
               <div className="py-2 text-warning text-xs">
-                Capacity values are currently unavailable (unmounted media card or empty tray).
+                The size is not available. The drive may be empty or not mounted.
               </div>
             )}
           </div>
 
           {/* Hardware Parameters Grid */}
-          <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+          <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
             <div className="p-2.5 bg-elevated border border-border rounded">
-              <span className="text-[10px] text-muted uppercase font-sans block">Filesystem</span>
+              <span className="text-3xs text-muted font-sans block">Filesystem</span>
               <span className="text-primary font-semibold mt-0.5 block">
-                {drive.fileSystem || 'Raw / Unknown'}
+                {drive.fileSystem || 'Unknown'}
               </span>
             </div>
 
             <div className="p-2.5 bg-elevated border border-border rounded">
-              <span className="text-[10px] text-muted uppercase font-sans block">Bus Interface</span>
+              <span className="text-3xs text-muted font-sans block">Connection</span>
               <span className="text-primary font-semibold mt-0.5 block truncate">
-                {activeDriveDetails?.busType || 'OS Storage Bus'}
+                {activeDriveDetails?.busType || 'Unknown'}
               </span>
             </div>
 
             <div className="p-2.5 bg-elevated border border-border rounded">
-              <span className="text-[10px] text-muted uppercase font-sans block">Allocation Unit (Cluster)</span>
+              <span className="text-3xs text-muted font-sans block">Block size</span>
               <span className="text-primary mt-0.5 block">
                 {clusterSize ? `${clusterSize} bytes (${formatBytes(clusterSize)})` : 'Default'}
               </span>
             </div>
 
             <div className="p-2.5 bg-elevated border border-border rounded">
-              <span className="text-[10px] text-muted uppercase font-sans block">Volume Identifier / Serial</span>
+              <span className="text-3xs text-muted font-sans block">Volume ID</span>
               <span className="text-primary mt-0.5 block truncate">
                 {drive.volumeId || drive.id}
               </span>
@@ -204,8 +200,8 @@ export const DriveDetailsModal: React.FC = () => {
           {/* Flags and Security */}
           {activeDriveDetails?.flags && activeDriveDetails.flags.length > 0 && (
             <div className="space-y-1">
-              <span className="text-[10px] uppercase font-semibold text-muted tracking-wider block">
-                Volume Descriptor Flags
+              <span className="text-3xs font-semibold text-muted block">
+                Properties
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {activeDriveDetails.flags.map((flag) => (

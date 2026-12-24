@@ -3,6 +3,8 @@ import { useDriveStore } from '../../stores/driveStore';
 import { useScanStore } from '../../stores/scanStore';
 import { useVisualizationStore } from '../../stores/visualizationStore';
 import { useUIStore } from '../../stores/uiStore';
+import { PageHeader } from '../../components/common/PageHeader';
+import { Tabs } from '../../components/common/Tabs';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -15,11 +17,8 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { ScanFileItem } from '../../types/bindings';
 import {
   File,
-  HardDrive,
   Play,
-  RotateCw,
   FolderTree,
-  ChevronRight,
   ChevronLeft,
   ChevronRight as ChevronRightIcon,
   ArrowUpDown,
@@ -28,17 +27,12 @@ import {
   Image,
   Video,
   Music,
-  LayoutGrid,
-  PieChart,
-  BarChart3,
-  Table,
 } from 'lucide-react';
 
 export const DriveExplorerView: React.FC = () => {
-  const { drives, selectedDriveId, selectDrive } = useDriveStore();
+  const { drives, selectedDriveId } = useDriveStore();
   const selectedDrive = drives.find((d) => d.id === selectedDriveId) || drives[0];
 
-  const [currentPath, setCurrentPath] = useState(selectedDrive?.mountPoint || '/');
   const [viewMode, setViewMode] = useState<'treemap' | 'sunburst' | 'analytics' | 'table'>('treemap');
   const [fileScope, setFileScope] = useState<'auto' | 'all' | 'folder'>('auto');
   const { requestedExplorerView, setRequestedExplorerView } = useUIStore();
@@ -82,15 +76,14 @@ export const DriveExplorerView: React.FC = () => {
     }
   }, [requestedExplorerView, setRequestedExplorerView]);
 
+  // Folder to open first, when another screen sent the user here.
+  const [startPath] = useState(() => useUIStore.getState().requestedExplorerPath);
   useEffect(() => {
-    fetchTree(activeSessionId || undefined, undefined);
-  }, [fetchTree, activeSessionId]);
-
-  useEffect(() => {
-    if (currentRootPath) {
-      setCurrentPath(currentRootPath);
-    }
-  }, [currentRootPath]);
+    useUIStore.getState().setRequestedExplorerPath(null);
+    void fetchTree(activeSessionId || undefined, undefined).then(() => {
+      if (startPath) return drillDown(startPath);
+    });
+  }, [fetchTree, drillDown, activeSessionId, startPath]);
 
   const effectiveParentPath =
     fileScope === 'all'
@@ -166,7 +159,7 @@ export const DriveExplorerView: React.FC = () => {
   const columns: ColumnDef<ScanFileItem>[] = [
     {
       accessorKey: 'name',
-      header: 'File Name',
+      header: 'Name',
       cell: ({ row }) => (
         <div className="flex items-center gap-2 max-w-[280px]">
           {getFileCategoryIcon(row.original.extension)}
@@ -188,12 +181,12 @@ export const DriveExplorerView: React.FC = () => {
     },
     {
       accessorKey: 'extension',
-      header: 'Ext',
+      header: 'Type',
       cell: ({ getValue }) => {
         const ext = getValue() as string | null;
         return ext ? (
           <Badge variant="neutral" size="sm">
-            .{ext.toUpperCase()}
+            .{ext.toLowerCase()}
           </Badge>
         ) : (
           <span className="text-muted text-xs">—</span>
@@ -202,6 +195,7 @@ export const DriveExplorerView: React.FC = () => {
     },
     {
       accessorKey: 'sizeBytes',
+      enableSorting: false,
       header: () => (
         <button
           onClick={() => handleSortChange('size')}
@@ -212,7 +206,7 @@ export const DriveExplorerView: React.FC = () => {
         </button>
       ),
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-medium text-xs">
+        <span className="tabular-nums text-accent font-medium text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -222,7 +216,7 @@ export const DriveExplorerView: React.FC = () => {
       header: 'Location',
       cell: ({ getValue }) => (
         <span
-          className="text-secondary font-mono text-[11px] truncate block max-w-[260px]"
+          className="text-secondary tabular-nums text-2xs truncate block max-w-[260px]"
           title={String(getValue())}
         >
           {String(getValue())}
@@ -231,6 +225,7 @@ export const DriveExplorerView: React.FC = () => {
     },
     {
       accessorKey: 'modifiedAt',
+      enableSorting: false,
       header: () => (
         <button
           onClick={() => handleSortChange('modified')}
@@ -241,7 +236,7 @@ export const DriveExplorerView: React.FC = () => {
         </button>
       ),
       cell: ({ getValue }) => (
-        <span className="text-muted text-xs font-mono">
+        <span className="text-muted text-xs tabular-nums">
           {formatTimestamp(getValue() as number | null)}
         </span>
       ),
@@ -251,204 +246,76 @@ export const DriveExplorerView: React.FC = () => {
   const hasFiles = filePage && filePage.items.length > 0;
 
   return (
-    <div className="space-y-4">
-      {/* 1. Top Header & Volume Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h1 className="text-base font-semibold text-primary">Drive Explorer & Visualizer</h1>
-          <p className="text-xs text-secondary mt-0.5">
-            Interactive D3 Treemap, Sunburst concentric rings, and storage distribution analytics
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {selectedDrive && (
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<RotateCw className="w-3.5 h-3.5" />}
-              onClick={() => useDriveStore.getState().openDetailModal(selectedDrive.id)}
-            >
-              Volume Diagnostics
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Play className="w-3.5 h-3.5" />}
-            onClick={() => openScanModal(selectedDrive?.mountPoint || drives[0]?.mountPoint || '/', selectedDrive?.id || drives[0]?.id)}
-            title="Start Universal Recursive Storage Scanner"
-          >
-            Scan Root Path
+    <div className="space-y-5">
+      <PageHeader
+        title="Drive Explorer"
+        description={
+          summary
+            ? `${formatNumber(summary.totalFiles)} files, ${formatBytes(summary.totalBytes)}`
+            : 'Open any folder to see what is inside it.'
+        }
+      >
+        {selectedDrive && (
+          <Button variant="outline" onClick={() => useDriveStore.getState().openDetailModal(selectedDrive.id)}>
+            Drive details
           </Button>
-        </div>
-      </div>
-
-      {/* 2. Target Volume Card */}
-      <Card padding="md" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <HardDrive className="w-4 h-4 text-accent" />
-            <span className="text-xs font-semibold text-primary">Target Volume:</span>
-            <select
-              value={selectedDrive?.id || ''}
-              onChange={(e) => {
-                selectDrive(e.target.value);
-                const d = drives.find((drv) => drv.id === e.target.value);
-                if (d) {
-                  setCurrentPath(d.mountPoint);
-                  fetchTree(activeSessionId || undefined, d.mountPoint);
-                }
-              }}
-              className="bg-panel border border-border rounded px-2.5 py-1 text-xs text-primary font-mono focus:outline-none focus:border-accent"
-            >
-              {drives.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} {d.driveLetter ? `[${d.driveLetter}]` : `(${d.mountPoint})`} —{' '}
-                  {d.totalBytes !== null ? formatBytes(d.totalBytes) : 'No Media'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="text-xs text-muted font-mono">
-            Filesystem: <span className="text-secondary">{selectedDrive?.fileSystem || 'NTFS/APFS'}</span>
-          </div>
-        </div>
-
-        {/* Current Path Bar */}
-        <div className="flex items-center justify-between px-3 py-2 bg-elevated border border-border rounded text-xs font-mono text-secondary">
-          <div className="flex items-center gap-1.5 truncate">
-            <FolderTree className="w-3.5 h-3.5 text-muted flex-shrink-0" />
-            <span className="text-primary font-semibold truncate">{currentPath}</span>
-            <ChevronRight className="w-3 h-3 text-muted flex-shrink-0" />
-            <span className="text-muted text-[11px] font-sans truncate">
-              {summary
-                ? `Indexed ${formatNumber(summary.totalFiles)} files (${formatBytes(summary.totalBytes)})`
-                : 'Recursive scanner ready'}
-            </span>
-          </div>
-          {summary && (
-            <Badge variant="accent" size="sm">
-              Session {summary.sessionId.slice(0, 8)}
-            </Badge>
-          )}
-        </div>
-        {vizError && (
-          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded px-3 py-2">
-            {vizError}
-          </div>
         )}
-      </Card>
+        <Button
+          variant="primary"
+          icon={<Play className="w-3.5 h-3.5" />}
+          onClick={() => openScanModal(selectedDrive?.mountPoint || '/', selectedDrive?.id)}
+        >
+          Scan
+        </Button>
+      </PageHeader>
 
-      {/* 3. View Mode Switcher */}
-      <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
-        <div className="flex items-center gap-1">
-          {[
-            { id: 'treemap', label: 'D3 Treemap', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
-            { id: 'sunburst', label: 'D3 Sunburst', icon: <PieChart className="w-3.5 h-3.5" /> },
-            { id: 'analytics', label: 'Analytics Distribution', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-            { id: 'table', label: 'File Registry Table', icon: <Table className="w-3.5 h-3.5" /> },
-          ].map((mode) => (
-            <button
-              key={mode.id}
-              onClick={() => setViewMode(mode.id as any)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded transition-colors ${
-                viewMode === mode.id
-                  ? 'bg-accent text-white font-medium'
-                  : 'text-secondary hover:text-primary hover:bg-elevated'
-              }`}
-            >
-              {mode.icon}
-              <span>{mode.label}</span>
-            </button>
-          ))}
-        </div>
+      <Tabs
+        tabs={[
+          { id: 'treemap', label: 'Treemap' },
+          { id: 'sunburst', label: 'Sunburst' },
+          { id: 'analytics', label: 'Breakdown' },
+          { id: 'table', label: 'Files' },
+        ]}
+        activeTab={viewMode}
+        onChange={(id) => setViewMode(id as typeof viewMode)}
+      />
 
-      </div>
-
-      {/* 4. Active Visualization / Table View */}
-      {viewMode === 'treemap' && (
-        <div>
-          {isLoadingTree ? (
-            <Card padding="lg" className="text-center py-12 space-y-2">
-              <RotateCw className="w-6 h-6 text-accent animate-spin mx-auto" />
-              <h3 className="text-sm font-semibold text-primary">Aggregating Treemap Hierarchy</h3>
-              <p className="text-xs text-muted max-w-sm mx-auto">
-                Computing database tile squarification and directory depth boundaries...
-              </p>
-              {vizError && (
-          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded px-3 py-2">
-            {vizError}
-          </div>
-        )}
-      </Card>
-          ) : !tree ? (
-            <Card padding="lg" className="text-center py-12 space-y-2">
-              <LayoutGrid className="w-8 h-8 text-muted mx-auto" />
-              <h3 className="text-sm font-semibold text-primary">No Scan Tree Available</h3>
-              <p className="text-xs text-muted max-w-sm mx-auto">
-                Run a scan on this volume to generate the interactive Treemap.
-              </p>
-              {vizError && (
-          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded px-3 py-2">
-            {vizError}
-          </div>
-        )}
-      </Card>
-          ) : (
-            <TreemapChart
-              data={tree}
-              onDrillDown={drillDown}
-              onNavigateUp={navigateUp}
-              onReset={resetDrilldown}
-              breadcrumbs={breadcrumbs}
-              maxDepth={maxDepth}
-              onSetMaxDepth={setMaxDepth}
-            />
-          )}
-        </div>
+      {vizError && (
+        <div className="rounded bg-danger-muted px-4 py-3 text-xs text-danger">{vizError}</div>
       )}
 
-      {viewMode === 'sunburst' && (
-        <div>
-          {isLoadingTree ? (
-            <Card padding="lg" className="text-center py-12 space-y-2">
-              <RotateCw className="w-6 h-6 text-accent animate-spin mx-auto" />
-              <h3 className="text-sm font-semibold text-primary">Aggregating Sunburst Ring Partitions</h3>
-              <p className="text-xs text-muted max-w-sm mx-auto">
-                Calculating angular segments and concentric ring coordinates...
-              </p>
-              {vizError && (
-          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded px-3 py-2">
-            {vizError}
+      {(viewMode === 'treemap' || viewMode === 'sunburst') &&
+        (tree ? (
+          // Keep the current chart on screen while the next folder loads.
+          <div className={`transition-opacity duration-200 ${isLoadingTree ? 'opacity-60' : ''}`}>
+            {viewMode === 'treemap' ? (
+              <TreemapChart
+                data={tree}
+                onDrillDown={drillDown}
+                onNavigateUp={navigateUp}
+                onReset={resetDrilldown}
+                breadcrumbs={breadcrumbs}
+                maxDepth={maxDepth}
+                onSetMaxDepth={setMaxDepth}
+              />
+            ) : (
+              <SunburstChart
+                data={tree}
+                onDrillDown={drillDown}
+                onNavigateUp={navigateUp}
+                onReset={resetDrilldown}
+                breadcrumbs={breadcrumbs}
+              />
+            )}
           </div>
-        )}
-      </Card>
-          ) : !tree ? (
-            <Card padding="lg" className="text-center py-12 space-y-2">
-              <PieChart className="w-8 h-8 text-muted mx-auto" />
-              <h3 className="text-sm font-semibold text-primary">No Scan Tree Available</h3>
-              <p className="text-xs text-muted max-w-sm mx-auto">
-                Run a scan on this volume to generate the Sunburst concentric rings.
-              </p>
-              {vizError && (
-          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded px-3 py-2">
-            {vizError}
-          </div>
-        )}
-      </Card>
-          ) : (
-            <SunburstChart
-              data={tree}
-              onDrillDown={drillDown}
-              onNavigateUp={navigateUp}
-              onReset={resetDrilldown}
-              breadcrumbs={breadcrumbs}
-            />
-          )}
-        </div>
-      )}
+        ) : (
+          <Card padding="lg" className="py-16 text-center">
+            <h3 className="text-sm font-semibold">{isLoadingTree ? 'Loading folders' : 'Nothing to show yet'}</h3>
+            {!isLoadingTree && (
+              <p className="mt-1 text-xs text-secondary">Scan this drive to see its folders here.</p>
+            )}
+          </Card>
+        ))}
 
       {viewMode === 'analytics' && <StorageAnalyticsDashboard />}
 
@@ -456,8 +323,8 @@ export const DriveExplorerView: React.FC = () => {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xs font-semibold text-primary uppercase tracking-wider">
-                Discovered File Registry
+              <h2 className="text-xs font-semibold text-primary ">
+                Files
               </h2>
               {filePage && (
                 <Badge variant="neutral" size="sm">
@@ -465,30 +332,30 @@ export const DriveExplorerView: React.FC = () => {
                 </Badge>
               )}
               {filePage && filePage.smallFileCount > 0 && (
-                <span className="text-[11px] text-muted">
+                <span className="text-2xs text-muted">
                   + {formatNumber(filePage.smallFileCount)} under 1 MB (
                   {formatBytes(filePage.smallFileBytes)} total)
                 </span>
               )}
               {currentRootPath && (
-                <div className="flex items-center gap-1 ml-1 bg-elevated border border-border rounded p-0.5 text-[11px]">
+                <div className="flex items-center gap-1 ml-1 bg-elevated border border-border rounded p-0.5 text-2xs">
                   <button
                     type="button"
                     onClick={() => setFileScope('all')}
                     className={`px-2 py-0.5 rounded transition-colors ${
                       effectiveParentPath === undefined
-                        ? 'bg-accent text-white font-medium'
+                        ? 'bg-accent text-on-accent font-medium'
                         : 'text-secondary hover:text-primary'
                     }`}
                   >
-                    All Session Files
+                    All files
                   </button>
                   <button
                     type="button"
                     onClick={() => setFileScope('folder')}
                     className={`px-2 py-0.5 rounded transition-colors truncate max-w-[200px] ${
                       effectiveParentPath !== undefined
-                        ? 'bg-accent text-white font-medium'
+                        ? 'bg-accent text-on-accent font-medium'
                         : 'text-secondary hover:text-primary'
                     }`}
                     title={`Filter to direct files in ${currentRootPath}`}
@@ -501,7 +368,7 @@ export const DriveExplorerView: React.FC = () => {
 
             {hasFiles && (
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-muted font-mono text-[11px]">
+                <span className="text-muted tabular-nums text-2xs">
                   Page {currentPage} of {filePage.totalPages || 1}
                 </span>
                 <div className="flex items-center gap-1">
@@ -540,11 +407,11 @@ export const DriveExplorerView: React.FC = () => {
                 <p className="text-xs text-muted max-w-md mx-auto">
                   {filePage?.smallFileCount
                     ? `${formatNumber(filePage.smallFileCount)} files under 1 MB, ${formatBytes(filePage.smallFileBytes)} in total. They are counted but not listed one by one.`
-                    : 'This folder contains subdirectories rather than top-level files. Switch to all indexed session files or drill down into a child folder.'}
+                    : 'This folder only holds other folders.'}
                 </p>
               </div>
               <Button size="sm" variant="primary" onClick={() => setFileScope('all')}>
-                Show All Indexed Files
+                Show all files
               </Button>
             </Card>
           ) : (
@@ -553,8 +420,8 @@ export const DriveExplorerView: React.FC = () => {
               data={filePage?.items || []}
               emptyMessage={
                 isLoadingFiles
-                  ? 'Loading indexed files from SQLite...'
-                  : "No filesystem scan has been initiated yet. Click 'Scan Root Path' to trigger the Universal Filesystem Scanner."
+                  ? 'Loading files'
+                  : 'Scan this drive to list its files.'
               }
             />
           )}

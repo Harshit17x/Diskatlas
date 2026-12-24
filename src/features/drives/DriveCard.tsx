@@ -98,7 +98,7 @@ export const DriveCard: React.FC<DriveCardProps> = ({
           <div className="flex items-center gap-3">
             <div
               className={`w-9 h-9 rounded flex items-center justify-center ${
-                isSelected ? 'bg-accent text-white' : 'bg-elevated text-secondary'
+                isSelected ? 'bg-accent text-on-accent' : 'bg-elevated text-secondary'
               }`}
             >
               {getDriveIcon(drive.driveType)}
@@ -107,21 +107,21 @@ export const DriveCard: React.FC<DriveCardProps> = ({
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold text-primary">{drive.name}</h3>
                 {drive.driveLetter ? (
-                  <span className="text-xs font-mono text-accent font-bold">
+                  <span className="text-xs tabular-nums text-accent font-bold">
                     [{drive.driveLetter}]
                   </span>
                 ) : (
-                  <span className="text-xs font-mono text-muted">({drive.mountPoint})</span>
+                  <span className="text-xs tabular-nums text-muted">({drive.mountPoint})</span>
                 )}
               </div>
-              <p className="text-[11px] text-secondary font-mono mt-0.5">
+              <p className="text-2xs text-secondary tabular-nums mt-0.5">
                 {drive.fileSystem || 'Unknown FS'} • ID: {drive.id}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {drive.isSystem && <Badge variant="accent" size="sm">System OS</Badge>}
+            {drive.isSystem && <Badge variant="accent" size="sm">System</Badge>}
             {getDriveTypeBadge(drive.driveType)}
             {drive.isReadOnly && <Badge variant="warning" size="sm">RO</Badge>}
           </div>
@@ -134,13 +134,13 @@ export const DriveCard: React.FC<DriveCardProps> = ({
               <div className="flex justify-between text-xs">
                 <span className="text-secondary">
                   Used:{' '}
-                  <strong className="text-primary font-mono">
+                  <strong className="text-primary tabular-nums">
                     {drive.usedBytes !== null ? formatBytes(drive.usedBytes) : '—'}
                   </strong>
                 </span>
                 <span className="text-secondary">
                   Free:{' '}
-                  <strong className="text-primary font-mono">
+                  <strong className="text-primary tabular-nums">
                     {drive.availableBytes !== null ? formatBytes(drive.availableBytes) : '—'}
                   </strong>
                 </span>
@@ -155,7 +155,7 @@ export const DriveCard: React.FC<DriveCardProps> = ({
                 />
               </div>
 
-              <div className="flex justify-between items-center text-[10px] text-muted font-mono">
+              <div className="flex justify-between items-center text-3xs text-muted tabular-nums">
                 <span>
                   {drive.usedPercent !== null ? `${formatPercent(drive.usedPercent)} consumed` : '—'}
                 </span>
@@ -163,7 +163,7 @@ export const DriveCard: React.FC<DriveCardProps> = ({
               </div>
             </>
           ) : (
-            <div className="py-2.5 px-3 bg-elevated border border-border rounded text-[11px] text-muted font-mono text-center">
+            <div className="py-2.5 px-3 bg-elevated border border-border rounded text-2xs text-muted tabular-nums text-center">
               Capacity unavailable (Unmounted or empty media)
             </div>
           )}
@@ -171,8 +171,8 @@ export const DriveCard: React.FC<DriveCardProps> = ({
       </div>
 
       {/* Action buttons footer */}
-      <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-[11px]">
-        <span className="text-muted font-mono truncate max-w-[130px]" title={drive.mountPoint}>
+      <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-2xs">
+        <span className="text-muted tabular-nums truncate max-w-[130px]" title={drive.mountPoint}>
           {drive.mountPoint}
         </span>
         <div className="flex items-center gap-3">

@@ -42,17 +42,17 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm anim-fade">
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        className={`w-full ${maxWidthStyles[maxWidth]} bg-panel border border-border rounded shadow-2xl flex flex-col overflow-hidden text-primary animate-in fade-in zoom-in-95 duration-100`}
+        className={`w-full ${maxWidthStyles[maxWidth]} bg-panel border border-border rounded-xl shadow-float flex flex-col overflow-hidden text-primary anim-pop`}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-border flex items-start justify-between bg-elevated">
+        <div className="px-6 pt-5 pb-3 flex items-start justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-primary">{title}</h2>
+            <h2 className="text-base font-semibold tracking-tight text-primary">{title}</h2>
             {description && (
               <p className="text-xs text-secondary mt-0.5">{description}</p>
             )}
@@ -67,13 +67,13 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-5 overflow-y-auto max-h-[70vh] text-xs space-y-4">
+        <div className="px-6 pb-6 pt-1 overflow-y-auto max-h-[70vh] text-xs space-y-4">
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div className="px-5 py-3 border-t border-border bg-elevated flex items-center justify-end gap-2">
+          <div className="px-6 py-4 border-t border-border flex items-center justify-end gap-2">
             {footer}
           </div>
         )}

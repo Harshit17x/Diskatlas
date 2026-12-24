@@ -1,171 +1,141 @@
 import React from 'react';
 import {
-  LayoutDashboard,
-  HardDrive,
+  LayoutGrid,
+  FolderTree,
   PieChart,
-  Brain,
+  Lightbulb,
   Terminal,
   EyeOff,
-  Box,
+  AppWindow,
   Copy,
   Sparkles,
   History,
   Settings,
-  ChevronLeft,
-  ChevronRight,
-  Database,
+  PanelLeftClose,
+  PanelLeftOpen,
+  type LucideIcon,
 } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
-import { useDriveStore } from '../../stores/driveStore';
-import type { ActiveTab, NavItem } from '../../types/ui';
+import type { ActiveTab } from '../../types/ui';
+import { hasOverlayTitleBar } from '../../utils/platform';
+import { SlidingPill } from '../common/SlidingPill';
+import { Logo } from './Logo';
+
+interface NavEntry {
+  id: ActiveTab;
+  label: string;
+  icon: LucideIcon;
+  shortcut: string;
+}
+
+const NAV_GROUPS: { title: string; items: NavEntry[] }[] = [
+  {
+    title: 'Overview',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, shortcut: '⌘1' },
+      { id: 'explorer', label: 'Drive Explorer', icon: FolderTree, shortcut: '⌘2' },
+      { id: 'analysis', label: 'Storage Analysis', icon: PieChart, shortcut: '⌘3' },
+    ],
+  },
+  {
+    title: 'Find space',
+    items: [
+      { id: 'intelligence', label: 'Recommendations', icon: Lightbulb, shortcut: '⌘4' },
+      { id: 'developer', label: 'Developer Storage', icon: Terminal, shortcut: '⌘5' },
+      { id: 'hidden', label: 'Hidden Files', icon: EyeOff, shortcut: '⌘6' },
+      { id: 'applications', label: 'Applications', icon: AppWindow, shortcut: '⌘7' },
+      { id: 'duplicates', label: 'Duplicate Finder', icon: Copy, shortcut: '⌘8' },
+      { id: 'cleanup', label: 'Cleanup Center', icon: Sparkles, shortcut: '⌘9' },
+    ],
+  },
+  {
+    title: 'App',
+    items: [
+      { id: 'history', label: 'History', icon: History, shortcut: '⌘0' },
+      { id: 'settings', label: 'Settings', icon: Settings, shortcut: '⌘,' },
+    ],
+  },
+];
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, sidebarCollapsed, toggleSidebar } = useUIStore();
-  const { dbHealth } = useDriveStore();
-
-  const navItems: NavItem[] = [
-    // Core
-    { id: 'dashboard', label: 'Dashboard', category: 'core', shortcut: '⌘1' },
-    { id: 'explorer', label: 'Drive Explorer', category: 'core', shortcut: '⌘2' },
-    { id: 'analysis', label: 'Storage Analysis', category: 'core', shortcut: '⌘3' },
-
-    // Intelligence
-    { id: 'intelligence', label: 'Storage Intelligence', category: 'intelligence', shortcut: '⌘4' },
-    { id: 'developer', label: 'Developer Storage', category: 'intelligence', shortcut: '⌘5' },
-    { id: 'hidden', label: 'Hidden Files', category: 'intelligence', shortcut: '⌘6' },
-    { id: 'applications', label: 'Applications', category: 'intelligence', shortcut: '⌘7' },
-    { id: 'duplicates', label: 'Duplicate Finder', category: 'intelligence', shortcut: '⌘8' },
-    { id: 'cleanup', label: 'Cleanup Center', category: 'intelligence', shortcut: '⌘9' },
-
-    // System
-    { id: 'history', label: 'Storage History', category: 'system', shortcut: '⌘0' },
-    { id: 'settings', label: 'Settings', category: 'system', shortcut: '⌘,' },
-  ];
-
-  const getIcon = (id: ActiveTab) => {
-    switch (id) {
-      case 'dashboard':
-        return <LayoutDashboard className="w-4 h-4" />;
-      case 'explorer':
-        return <HardDrive className="w-4 h-4" />;
-      case 'analysis':
-        return <PieChart className="w-4 h-4" />;
-      case 'intelligence':
-        return <Brain className="w-4 h-4" />;
-      case 'developer':
-        return <Terminal className="w-4 h-4" />;
-      case 'hidden':
-        return <EyeOff className="w-4 h-4" />;
-      case 'applications':
-        return <Box className="w-4 h-4" />;
-      case 'duplicates':
-        return <Copy className="w-4 h-4" />;
-      case 'cleanup':
-        return <Sparkles className="w-4 h-4" />;
-      case 'history':
-        return <History className="w-4 h-4" />;
-      case 'settings':
-        return <Settings className="w-4 h-4" />;
-    }
-  };
-
-  const renderNavGroup = (category: 'core' | 'intelligence' | 'system', title: string) => {
-    const items = navItems.filter((item) => item.category === category);
-    return (
-      <div className="space-y-0.5">
-        {!sidebarCollapsed && (
-          <div className="px-3 pt-3 pb-1 text-[10px] font-semibold tracking-wider uppercase text-muted">
-            {title}
-          </div>
-        )}
-        {items.map((item) => {
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              title={sidebarCollapsed ? item.label : undefined}
-              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-                isActive
-                  ? 'bg-elevated text-primary font-semibold border-l-2 border-accent'
-                  : 'text-secondary hover:text-primary hover:bg-elevated border-l-2 border-transparent'
-              }`}
-            >
-              <span className={`flex-shrink-0 ${isActive ? 'text-accent' : 'text-muted'}`}>
-                {getIcon(item.id)}
-              </span>
-              {!sidebarCollapsed && (
-                <span className="flex-1 text-left truncate">{item.label}</span>
-              )}
-              {!sidebarCollapsed && item.badge && (
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-panel text-muted border border-border">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    );
-  };
+  const { activeTab, setActiveTab, sidebarCollapsed: collapsed, toggleSidebar } = useUIStore();
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
     <aside
-      className={`border-r border-border bg-sidebar flex flex-col justify-between transition-all duration-150 select-none z-10 ${
-        sidebarCollapsed ? 'w-14' : 'w-60'
+      className={`flex flex-shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-300 ease-out ${
+        collapsed ? 'w-[84px]' : 'w-60'
       }`}
     >
-      {/* Top Application Header */}
-      <div className="flex flex-col flex-1 overflow-hidden">
-        <div className="h-12 border-b border-border flex items-center px-3.5 gap-2.5 bg-sidebar">
-          <div className="w-6 h-6 rounded bg-accent flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-            <HardDrive className="w-3.5 h-3.5 font-bold" />
-          </div>
-          {!sidebarCollapsed && (
-            <div className="flex-1 min-w-0">
-              <span className="text-xs font-bold tracking-tight text-primary truncate block">
-                DiskAtlas
-              </span>
-              <span className="text-[10px] text-muted font-mono block -mt-0.5">
-                Storage Intelligence
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Navigation Items (Scrollable) */}
-        <div className="flex-1 overflow-y-auto px-2 py-2 space-y-2">
-          {renderNavGroup('core', 'Core')}
-          {renderNavGroup('intelligence', 'Storage Intelligence')}
-          {renderNavGroup('system', 'System & Preferences')}
-        </div>
+      <div
+        data-tauri-drag-region
+        className={`flex h-14 flex-shrink-0 items-center gap-2.5 ${
+          hasOverlayTitleBar ? 'pl-[96px]' : collapsed ? 'justify-center' : 'pl-5'
+        }`}
+      >
+        {!(hasOverlayTitleBar && collapsed) && <Logo className="pointer-events-none h-5 w-5 flex-shrink-0" />}
+        {!collapsed && (
+          <span className="pointer-events-none text-sm font-semibold tracking-tight">DiskAtlas</span>
+        )}
       </div>
 
-      {/* Bottom Status / Collapse Bar */}
-      <div className="p-2 border-t border-border bg-sidebar space-y-1">
-        {!sidebarCollapsed && dbHealth && (
-          <div className="px-2 py-1 flex items-center justify-between text-[10px] text-muted font-mono">
-            <div className="flex items-center gap-1.5 truncate">
-              <Database className="w-3 h-3 text-success flex-shrink-0" />
-              <span className="truncate">SQLite v{dbHealth.migrationVersion}</span>
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3">
+        <div className="relative">
+          <SlidingPill
+            activeKey={`${activeTab}-${collapsed}`}
+            className="rounded bg-panel border border-border shadow-card"
+          />
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="pt-3 first:pt-1">
+              <div
+                className={`px-3 pb-1.5 text-3xs font-medium text-muted transition-opacity duration-200 ${
+                  collapsed ? 'opacity-0' : ''
+                }`}
+              >
+                {group.title}
+              </div>
+              {group.items.map(({ id, label, icon: Icon, shortcut }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    data-active={isActive}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={label}
+                    title={collapsed ? label : undefined}
+                    onClick={() => setActiveTab(id)}
+                    className={`group relative z-10 flex h-9 w-full items-center gap-3 rounded text-xs transition-colors ${
+                      collapsed ? 'justify-center' : 'px-3'
+                    } ${isActive ? 'font-medium text-primary' : 'text-secondary hover:text-primary'}`}
+                  >
+                    <Icon
+                      className="h-4 w-4 flex-shrink-0 transition-transform duration-200 ease-out group-hover:scale-110"
+                      strokeWidth={isActive ? 2.25 : 1.75}
+                    />
+                    {!collapsed && (
+                      <>
+                        <span className="flex-1 truncate text-left">{label}</span>
+                        <span className="text-3xs text-muted opacity-0 transition-opacity group-hover:opacity-100">
+                          {shortcut}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <span className="text-success">WAL</span>
-          </div>
-        )}
+          ))}
+        </div>
+      </nav>
 
+      <div className={`p-3 ${collapsed ? 'flex justify-center' : ''}`}>
         <button
           onClick={toggleSidebar}
-          className="w-full flex items-center justify-center p-1.5 rounded text-secondary hover:text-primary hover:bg-elevated transition-colors"
-          title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="rounded p-2 text-muted transition hover:bg-elevated hover:text-primary active:scale-95"
         >
-          {sidebarCollapsed ? (
-            <ChevronRight className="w-3.5 h-3.5" />
-          ) : (
-            <div className="flex items-center gap-2 text-xs">
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Collapse Sidebar</span>
-            </div>
-          )}
+          <ToggleIcon className="h-4 w-4" />
         </button>
       </div>
     </aside>

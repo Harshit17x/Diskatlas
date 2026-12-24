@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -143,7 +144,7 @@ export const ApplicationsView: React.FC = () => {
     }));
 
     openDirectCleanupConfirmation({
-      title: `Clean Caches for ${app.name}`,
+      title: `Clear caches for ${app.name}`,
       items: candidates,
       source: 'applications',
       onSuccess: fetchInventory,
@@ -240,7 +241,7 @@ export const ApplicationsView: React.FC = () => {
     }));
 
     openDirectCleanupConfirmation({
-      title: 'Clean Orphaned App Leftovers',
+      title: 'Remove leftover files',
       items: candidates,
       source: 'applications',
       onSuccess: fetchInventory,
@@ -262,14 +263,14 @@ export const ApplicationsView: React.FC = () => {
       accessorKey: 'fileCount',
       header: 'Indexed Components',
       cell: ({ getValue }) => (
-        <span className="text-secondary font-mono text-xs">{formatNumber(Number(getValue()))} files</span>
+        <span className="text-secondary tabular-nums text-xs">{formatNumber(Number(getValue()))} files</span>
       ),
     },
     {
       accessorKey: 'totalBytes',
-      header: 'Storage Footprint',
+      header: 'Size',
       cell: ({ getValue }) => (
-        <span className="text-accent font-mono font-semibold text-xs">{formatBytes(Number(getValue()))}</span>
+        <span className="text-accent font-semibold tabular-nums text-xs">{formatBytes(Number(getValue()))}</span>
       ),
     },
   ];
@@ -282,16 +283,11 @@ export const ApplicationsView: React.FC = () => {
   }, [inventory, selectedLeftoverIds]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h1 className="text-base font-semibold text-primary">Applications &amp; Leftovers Inspector</h1>
-          <p className="text-xs text-secondary mt-0.5">
-            Inspect installed applications, app Library caches/containers, and orphaned leftovers — always asks permission before Trash removal
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <div className="space-y-5">
+      <PageHeader
+        title="Applications"
+        description="Installed apps, the data they keep, and files left behind by apps you removed."
+      >
           <Button
             variant="outline"
             size="sm"
@@ -299,7 +295,7 @@ export const ApplicationsView: React.FC = () => {
             onClick={fetchInventory}
             disabled={loadingInventory}
           >
-            {loadingInventory ? 'Scanning Apps...' : 'Rescan Apps'}
+            {loadingInventory ? 'Measuring' : 'Refresh'}
           </Button>
           <Button
             variant="secondary"
@@ -308,15 +304,14 @@ export const ApplicationsView: React.FC = () => {
             onClick={handleAnalyze}
             disabled={isLoading}
           >
-            {isLoading ? 'Classifying...' : 'Classify Scan Apps'}
+            {isLoading ? 'Classifying...' : 'Load from scan'}
           </Button>
-        </div>
-      </div>
+      </PageHeader>
 
       <CleanupResultsBanner />
 
       {inventoryError && (
-        <Card className="p-3 border-[#DB6262]/40 bg-[#DB6262]/10 text-xs text-[#DB6262]">
+        <Card className="p-3 border-danger/40 bg-danger/10 text-xs text-danger">
           {inventoryError}
         </Card>
       )}
@@ -324,35 +319,35 @@ export const ApplicationsView: React.FC = () => {
       {/* Summary Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card padding="md">
-          <span className="text-[11px] text-muted uppercase font-semibold">Installed User Apps</span>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Installed apps</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {inventory ? inventory.apps.length : '—'}
           </div>
-          <span className="text-[11px] text-muted">
+          <span className="mt-1 block text-2xs text-muted">
             {inventory ? `Scanned in ${(inventory.scanDurationMillis / 1000).toFixed(2)}s` : 'Measuring…'}
           </span>
         </Card>
         <Card padding="md">
-          <span className="text-[11px] text-accent uppercase font-semibold">App Bundles Size</span>
-          <div className="text-xl font-bold font-mono text-accent mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Apps</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {inventory ? formatBytes(inventory.totalAppsBytes) : '—'}
           </div>
-          <span className="text-[11px] text-muted">.app binaries &amp; frameworks</span>
+          <span className="mt-1 block text-2xs text-muted">Size of the apps themselves</span>
         </Card>
         <Card padding="md">
-          <span className="text-[11px] text-muted uppercase font-semibold">Library Support &amp; Caches</span>
-          <div className="text-xl font-bold font-mono text-primary mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">App data</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {inventory ? formatBytes(inventory.totalSupportBytes) : '—'}
           </div>
-          <span className="text-[11px] text-muted">Caches, containers &amp; support</span>
+          <span className="mt-1 block text-2xs text-muted">Settings, caches and containers</span>
         </Card>
         <Card padding="md">
-          <span className="text-[11px] text-warning uppercase font-semibold">Orphaned Leftovers</span>
-          <div className="text-xl font-bold font-mono text-warning mt-1">
+          <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Left behind</span>
+          <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {inventory ? formatBytes(inventory.totalLeftoversBytes) : '—'}
           </div>
-          <span className="text-[11px] text-muted">
-            {inventory?.leftovers.length ?? 0} uninstalled app remnants
+          <span className="mt-1 block text-2xs text-muted">
+            {inventory?.leftovers.length ?? 0} items from removed apps
           </span>
         </Card>
       </div>
@@ -360,9 +355,9 @@ export const ApplicationsView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <Tabs
           tabs={[
-            { id: 'installed', label: 'Installed Applications', count: inventory?.apps.length },
-            { id: 'leftovers', label: 'Orphaned Leftovers', count: inventory?.leftovers.length },
-            { id: 'classified', label: 'Scan Classification Suites', count: classifiedApps.length },
+            { id: 'installed', label: 'Installed', count: inventory?.apps.length },
+            { id: 'leftovers', label: 'Left behind', count: inventory?.leftovers.length },
+            { id: 'classified', label: 'From last scan', count: classifiedApps.length },
           ]}
           activeTab={activeTab}
           onChange={setActiveTab}
@@ -373,10 +368,10 @@ export const ApplicationsView: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5" />
             <input
               type="text"
-              placeholder="Filter apps or bundle ID..."
+              placeholder="Find an app"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-panel border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
+              className="w-full bg-panel border border-border rounded pl-8 pr-3 py-1.5 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
             />
           </div>
         )}
@@ -387,7 +382,7 @@ export const ApplicationsView: React.FC = () => {
         <div className="space-y-2">
           {loadingInventory && !inventory ? (
             <Card className="p-8 text-center text-xs text-secondary">
-              Measuring installed application bundles and Library leftovers in parallel...
+              Measuring your apps and their data.
             </Card>
           ) : filteredApps.length === 0 ? (
             <Card className="p-8 text-center text-xs text-secondary">
@@ -424,7 +419,7 @@ export const ApplicationsView: React.FC = () => {
                             </Badge>
                           )}
                         </div>
-                        <div className="text-[11px] text-muted font-mono truncate">
+                        <div className="text-2xs text-muted tabular-nums truncate">
                           {app.bundleId || app.appPath}
                         </div>
                       </div>
@@ -432,10 +427,10 @@ export const ApplicationsView: React.FC = () => {
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <div className="text-right mr-2">
-                        <div className="font-mono text-xs font-semibold text-primary">
+                        <div className="tabular-nums text-xs font-semibold text-primary">
                           {formatBytes(app.bundleSizeBytes + app.supportSizeBytes)}
                         </div>
-                        <div className="text-[10px] text-muted font-mono">
+                        <div className="text-3xs text-muted tabular-nums">
                           App {formatBytes(app.bundleSizeBytes)} • Data {formatBytes(app.supportSizeBytes)}
                         </div>
                       </div>
@@ -447,27 +442,28 @@ export const ApplicationsView: React.FC = () => {
                           icon={<Sparkles className="w-3 h-3 text-success" />}
                           onClick={() => askCleanAppCaches(app)}
                         >
-                          Clean Caches ({formatBytes(app.cacheSizeBytes)})
+                          Clear caches ({formatBytes(app.cacheSizeBytes)})
                         </Button>
                       )}
 
                       <Button
                         size="sm"
-                        variant="danger"
+                        variant="outline"
+                        className="text-danger"
                         disabled={app.isSystemApp}
                         icon={app.isSystemApp ? <Lock className="w-3 h-3" /> : <Trash2 className="w-3 h-3" />}
                         onClick={() => askUninstallApp(app)}
                       >
-                        {app.isSystemApp ? 'Protected' : 'Trash App'}
+                        {app.isSystemApp ? 'Protected' : 'Move to Trash'}
                       </Button>
                     </div>
                   </div>
 
                   {isExpanded && (
-                    <div className="pt-2 mt-2 border-t border-border/50 space-y-1.5 text-[11px]">
-                      <div className="flex justify-between font-mono text-secondary px-2 py-1 bg-elevated/60 rounded">
+                    <div className="pt-2 mt-2 border-t border-border/50 space-y-1.5 text-2xs">
+                      <div className="flex justify-between tabular-nums text-secondary px-2 py-1 bg-elevated/60 rounded">
                         <span className="truncate" title={app.appPath}>
-                          [bundle] {app.appPath}
+                          {app.appPath}
                         </span>
                         <span className="font-semibold text-primary ml-2 shrink-0">
                           {formatBytes(app.bundleSizeBytes)}
@@ -481,7 +477,7 @@ export const ApplicationsView: React.FC = () => {
                         app.associatedPaths.map((p, idx) => (
                           <div
                             key={idx}
-                            className="flex justify-between items-center font-mono text-secondary px-2 py-1 bg-elevated/40 rounded"
+                            className="flex justify-between items-center tabular-nums text-secondary px-2 py-1 bg-elevated/40 rounded"
                           >
                             <span className="truncate flex items-center gap-1.5" title={p.path}>
                               <Badge variant={p.isCacheSafe ? 'success' : 'neutral'} size="sm">
@@ -510,7 +506,7 @@ export const ApplicationsView: React.FC = () => {
           {filteredLeftovers.length === 0 ? (
             <Card className="p-8 text-center text-xs text-secondary space-y-2">
               <PackageX className="w-6 h-6 text-muted mx-auto" />
-              <div>No orphaned Library leftovers found for uninstalled apps.</div>
+              <div>No files left behind by removed apps.</div>
             </Card>
           ) : (
             <>
@@ -541,14 +537,14 @@ export const ApplicationsView: React.FC = () => {
                                 {item.kind.replace('_', ' ')}
                               </Badge>
                             </div>
-                            <span className="font-mono text-xs font-semibold text-accent shrink-0">
+                            <span className="tabular-nums text-xs font-semibold text-accent shrink-0">
                               {formatBytes(item.sizeBytes)}
                             </span>
                           </div>
-                          <div className="font-mono text-[11px] text-secondary truncate" title={item.path}>
+                          <div className="tabular-nums text-2xs text-secondary truncate" title={item.path}>
                             {item.path}
                           </div>
-                          <div className="text-[11px] text-muted">{item.reason}</div>
+                          <div className="text-2xs text-muted">{item.reason}</div>
                         </div>
                       </div>
                     </Card>
@@ -559,8 +555,8 @@ export const ApplicationsView: React.FC = () => {
               <div className="sticky bottom-0 p-3 bg-panel/95 backdrop-blur-md border border-border rounded-lg flex items-center justify-between z-20 px-4 shadow-lg">
                 <div className="text-xs text-secondary">
                   Selected Leftovers:{' '}
-                  <strong className="text-primary font-mono">{selectedLeftoverIds.size}</strong> (
-                  <strong className="text-accent font-mono">{formatBytes(selectedLeftoverBytes)}</strong>)
+                  <strong className="text-primary tabular-nums">{selectedLeftoverIds.size}</strong> (
+                  <strong className="text-accent tabular-nums">{formatBytes(selectedLeftoverBytes)}</strong>)
                 </div>
                 <Button
                   variant="danger"
@@ -580,13 +576,13 @@ export const ApplicationsView: React.FC = () => {
       {/* TAB 3: EXISTING CLASSIFIED SOFTWARE SUITES TABLE */}
       {activeTab === 'classified' && (
         <div className="space-y-2">
-          <h2 className="text-xs font-semibold text-primary uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-primary ">
             Indexed Scan Software Registry
           </h2>
           <DataTable
             columns={classifiedColumns}
             data={classifiedApps}
-            emptyMessage="No classified application inventory from a full scan yet. Click 'Classify Scan Apps' or use Installed Applications above."
+            emptyMessage="No classified application inventory from a full scan yet. Click 'Load from scan' or use Installed Applications above."
           />
         </div>
       )}

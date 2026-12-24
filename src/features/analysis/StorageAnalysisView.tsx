@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { SessionSelect } from '../../components/common/SessionSelect';
+import { categoryColor, categoryLabel } from '../../utils/categories';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -33,7 +36,6 @@ import {
   ChevronRight,
   Plus,
   Trash2,
-  Info,
   FolderTree,
 } from 'lucide-react';
 
@@ -62,7 +64,7 @@ export const StorageAnalysisView: React.FC = () => {
     deleteOverride,
   } = useAnalysisStore();
 
-  const { sessionsPage, fetchSessions } = useHistoryStore();
+  const { fetchSessions } = useHistoryStore();
 
   const {
     largeFiles,
@@ -150,18 +152,18 @@ export const StorageAnalysisView: React.FC = () => {
 
   const getConfidenceBadge = (confidence: number) => {
     if (confidence >= 0.85) {
-      return <Badge variant="success" size="sm">HIGH ({(confidence * 100).toFixed(0)}%)</Badge>;
+      return <Badge variant="success" size="sm">{(confidence * 100).toFixed(0)}% sure</Badge>;
     }
     if (confidence >= 0.6) {
-      return <Badge variant="accent" size="sm">MED ({(confidence * 100).toFixed(0)}%)</Badge>;
+      return <Badge variant="accent" size="sm">{(confidence * 100).toFixed(0)}% sure</Badge>;
     }
-    return <Badge variant="neutral" size="sm">LOW ({(confidence * 100).toFixed(0)}%)</Badge>;
+    return <Badge variant="neutral" size="sm">{(confidence * 100).toFixed(0)}% sure</Badge>;
   };
 
   const fileColumns: ColumnDef<ScanFileItem>[] = [
     {
       accessorKey: 'name',
-      header: 'File Name',
+      header: 'Name',
       cell: ({ row }) => (
         <span className="font-sans font-medium text-primary truncate block max-w-xs" title={row.original.path}>
           {row.original.name}
@@ -174,7 +176,7 @@ export const StorageAnalysisView: React.FC = () => {
       cell: ({ getValue }) => {
         const ext = getValue() as string | null;
         return ext ? (
-          <Badge variant="neutral" size="sm">.{ext.toUpperCase()}</Badge>
+          <Badge variant="neutral" size="sm">.{ext.toLowerCase()}</Badge>
         ) : (
           <span className="text-muted text-xs">—</span>
         );
@@ -184,7 +186,7 @@ export const StorageAnalysisView: React.FC = () => {
       accessorKey: 'sizeBytes',
       header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-medium text-xs">
+        <span className="tabular-nums text-accent font-medium text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -193,7 +195,7 @@ export const StorageAnalysisView: React.FC = () => {
       accessorKey: 'path',
       header: 'Full Location',
       cell: ({ getValue }) => (
-        <span className="font-mono text-secondary text-[11px] truncate block max-w-md" title={String(getValue())}>
+        <span className="tabular-nums text-secondary text-2xs truncate block max-w-md" title={String(getValue())}>
           {String(getValue())}
         </span>
       ),
@@ -203,7 +205,7 @@ export const StorageAnalysisView: React.FC = () => {
   const largeFileColumns: ColumnDef<LargeFileItem>[] = [
     {
       accessorKey: 'name',
-      header: 'File Name',
+      header: 'Name',
       cell: ({ row }) => (
         <span className="font-sans font-medium text-primary truncate block max-w-xs" title={row.original.path}>
           {row.original.name}
@@ -216,7 +218,7 @@ export const StorageAnalysisView: React.FC = () => {
       cell: ({ getValue }) => {
         const ext = getValue() as string | null;
         return ext ? (
-          <Badge variant="neutral" size="sm">.{ext.toUpperCase()}</Badge>
+          <Badge variant="neutral" size="sm">.{ext.toLowerCase()}</Badge>
         ) : (
           <span className="text-muted text-xs">—</span>
         );
@@ -226,7 +228,7 @@ export const StorageAnalysisView: React.FC = () => {
       accessorKey: 'sizeBytes',
       header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-semibold text-xs">
+        <span className="tabular-nums text-accent font-semibold text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -243,7 +245,7 @@ export const StorageAnalysisView: React.FC = () => {
       accessorKey: 'path',
       header: 'Full Location',
       cell: ({ getValue }) => (
-        <span className="font-mono text-secondary text-[11px] truncate block max-w-md" title={String(getValue())}>
+        <span className="tabular-nums text-secondary text-2xs truncate block max-w-md" title={String(getValue())}>
           {String(getValue())}
         </span>
       ),
@@ -255,7 +257,7 @@ export const StorageAnalysisView: React.FC = () => {
       accessorKey: 'path',
       header: 'Directory Location',
       cell: ({ row }) => (
-        <span className="font-mono text-primary text-xs truncate block max-w-sm" title={row.original.path}>
+        <span className="tabular-nums text-primary text-xs truncate block max-w-sm" title={row.original.path}>
           {row.original.path}
         </span>
       ),
@@ -263,13 +265,13 @@ export const StorageAnalysisView: React.FC = () => {
     {
       accessorKey: 'fileCount',
       header: 'Unclassified Files',
-      cell: ({ getValue }) => <span className="font-mono text-secondary text-xs">{formatNumber(Number(getValue()))}</span>,
+      cell: ({ getValue }) => <span className="tabular-nums text-secondary text-xs">{formatNumber(Number(getValue()))}</span>,
     },
     {
       accessorKey: 'sizeBytes',
       header: 'Unclassified Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-warning font-semibold text-xs">
+        <span className="tabular-nums text-warning font-semibold text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -304,7 +306,7 @@ export const StorageAnalysisView: React.FC = () => {
       accessorKey: 'path',
       header: 'File Location',
       cell: ({ row }) => (
-        <span className="font-mono text-primary text-xs truncate block max-w-md" title={row.original.path}>
+        <span className="tabular-nums text-primary text-xs truncate block max-w-md" title={row.original.path}>
           {row.original.path}
         </span>
       ),
@@ -314,14 +316,14 @@ export const StorageAnalysisView: React.FC = () => {
       header: 'Ext',
       cell: ({ getValue }) => {
         const ext = getValue() as string | null;
-        return ext ? <Badge variant="neutral" size="sm">.{ext.toUpperCase()}</Badge> : <span className="text-muted text-xs">—</span>;
+        return ext ? <Badge variant="neutral" size="sm">.{ext.toLowerCase()}</Badge> : <span className="text-muted text-xs">—</span>;
       },
     },
     {
       accessorKey: 'sizeBytes',
       header: 'Size',
       cell: ({ getValue }) => (
-        <span className="font-mono text-accent font-semibold text-xs">
+        <span className="tabular-nums text-accent font-semibold text-xs">
           {formatBytes(Number(getValue()))}
         </span>
       ),
@@ -352,30 +354,13 @@ export const StorageAnalysisView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 1. Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h1 className="text-base font-semibold text-primary">Deterministic Storage Classification</h1>
-          <p className="text-xs text-secondary mt-0.5">
-            Rule-based categorization across 16 mutually exclusive storage profiles with strict confidence tracking
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Target Session Selector */}
-          <select
-            value={activeProfile?.sessionId || ''}
-            onChange={(e) => handleSelectSession(e.target.value)}
-            className="bg-panel border border-border rounded px-2.5 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
-          >
-            <option value="">Latest Completed Scan</option>
-            {sessionsPage?.items.map((s) => (
-              <option key={s.id} value={s.id}>
-                Session {s.id.slice(0, 8)} ({s.driveId} • {formatBytes(s.totalBytes)})
-              </option>
-            ))}
-          </select>
+      <PageHeader
+        title="Storage Analysis"
+        description="What your files are, sorted into 16 types."
+      >
+          <SessionSelect value={activeProfile?.sessionId} onChange={handleSelectSession} />
 
           {activeProfile && (
             <Button
@@ -384,9 +369,9 @@ export const StorageAnalysisView: React.FC = () => {
               icon={<RotateCw className="w-3.5 h-3.5" />}
               onClick={() => runClassification(activeProfile.sessionId)}
               disabled={isLoading}
-              title="Re-run deterministic classification engine"
+              title="Sort the files again"
             >
-              Re-Classify
+              Sort again
             </Button>
           )}
 
@@ -396,58 +381,45 @@ export const StorageAnalysisView: React.FC = () => {
             icon={<Plus className="w-3.5 h-3.5" />}
             onClick={() => setIsOverrideModalOpen(true)}
           >
-            Add Rule
+            Add rule
           </Button>
-        </div>
-      </div>
-
-      {/* 2. Safety & Engineering Principles Alert Banner */}
-      <div className="p-3 bg-panel border border-border rounded flex items-start gap-2.5 text-xs text-secondary">
-        <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-        <div className="space-y-0.5 text-[11px]">
-          <span className="font-semibold text-primary block">Deterministic Classification Principles:</span>
-          <p>
-            100% of discovered storage is strictly accounted for without double-counting.
-            A hidden file is not automatically unnecessary; temporary caches are not automatically safe to delete; system-protected locations are strictly guarded.
-          </p>
-        </div>
-      </div>
+      </PageHeader>
 
       {/* 3. Top Metrics Banner */}
       {activeProfile && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <Card padding="md">
-            <span className="text-[11px] text-muted uppercase font-semibold">Classified Storage</span>
-            <div className="text-xl font-bold font-mono text-primary mt-1">
+            <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Total size</span>
+            <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
               {formatBytes(activeProfile.totalBytes)}
             </div>
-            <span className="text-[11px] text-accent font-mono">
+            <span className="mt-1 block text-2xs text-muted tabular-nums">
               {activeProfile.classifiedPercent.toFixed(1)}% identified
             </span>
           </Card>
 
           <Card padding="md">
-            <span className="text-[11px] text-muted uppercase font-semibold">Indexed Files</span>
-            <div className="text-xl font-bold font-mono text-primary mt-1">
+            <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Files</span>
+            <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
               {formatNumber(activeProfile.totalFiles)}
             </div>
-            <span className="text-[11px] text-muted font-mono">16 distinct categories</span>
+            <span className="mt-1 block text-2xs text-muted tabular-nums">16 types</span>
           </Card>
 
           <Card padding="md">
-            <span className="text-[11px] text-muted uppercase font-semibold">Engine Confidence</span>
-            <div className="text-xl font-bold font-mono text-success mt-1">
+            <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Average confidence</span>
+            <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
               {(activeProfile.overallConfidence * 100).toFixed(0)}%
             </div>
-            <span className="text-[11px] text-muted font-mono">Deterministic heuristics</span>
+            <span className="mt-1 block text-2xs text-muted tabular-nums">How sure the sorting is</span>
           </Card>
 
           <Card padding="md">
-            <span className="text-[11px] text-muted uppercase font-semibold">Target Volume</span>
-            <div className="text-xl font-bold font-mono text-primary mt-1 truncate">
+            <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Drive</span>
+            <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1 truncate">
               {activeProfile.driveId}
             </div>
-            <span className="text-[11px] text-muted font-mono">Session {activeProfile.sessionId.slice(0, 8)}</span>
+            <span className="mt-1 block text-2xs text-muted tabular-nums">From this scan</span>
           </Card>
         </div>
       )}
@@ -456,11 +428,11 @@ export const StorageAnalysisView: React.FC = () => {
       <div className="space-y-3 pt-1">
         <Tabs
           tabs={[
-            { id: 'categories', label: `16 Storage Categories (${activeProfile?.categories.length ?? 0})` },
-            { id: 'large_files', label: `Large Files Analyzer` },
-            { id: 'unknown', label: `Unknown Storage` },
-            { id: 'drilldown', label: selectedCategory ? `Drilldown: ${selectedCategory.toUpperCase()}` : 'Path Drilldown' },
-            { id: 'overrides', label: `Override Rules (${overrides.length})` },
+            { id: 'categories', label: `Types (${activeProfile?.categories.length ?? 0})` },
+            { id: 'large_files', label: 'Large files' },
+            { id: 'unknown', label: 'Unclassified' },
+            { id: 'drilldown', label: selectedCategory ? categoryLabel(selectedCategory) : 'Files by type' },
+            { id: 'overrides', label: `Rules (${overrides.length})` },
           ]}
           activeTab={activeTab}
           onChange={setActiveTab}
@@ -472,9 +444,9 @@ export const StorageAnalysisView: React.FC = () => {
             {!activeProfile ? (
               <Card padding="lg" className="text-center py-10 space-y-2">
                 <FolderTree className="w-8 h-8 text-muted mx-auto" />
-                <h3 className="text-sm font-semibold text-primary">No Scan Selected for Analysis</h3>
+                <h3 className="text-sm font-semibold text-primary">No scan to show yet</h3>
                 <p className="text-xs text-muted max-w-sm mx-auto">
-                  Run a filesystem scan or select a completed scan session from the dropdown above to inspect classified storage categories.
+                  Scan a drive, or pick an earlier scan above.
                 </p>
               </Card>
             ) : (
@@ -496,38 +468,38 @@ export const StorageAnalysisView: React.FC = () => {
                       <div>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <div className="p-1.5 rounded bg-elevated border border-border">
+                            <div className="p-1.5 rounded bg-elevated [&_svg]:text-secondary">
                               {getCategoryIcon(cat.category)}
                             </div>
-                            <h3 className="text-xs font-semibold text-primary">{cat.label}</h3>
+                            <h3 className="text-xs font-semibold text-primary">{categoryLabel(cat.category)}</h3>
                           </div>
-                          {getConfidenceBadge(cat.avgConfidence)}
+                          {cat.avgConfidence < 0.85 && getConfidenceBadge(cat.avgConfidence)}
                         </div>
 
                         <div className="mt-3">
-                          <div className="text-lg font-bold font-mono text-primary">
+                          <div className="text-lg font-semibold tabular-nums tracking-tight text-primary">
                             {formatBytes(cat.totalBytes)}
                           </div>
-                          <div className="flex justify-between items-center text-[11px] text-muted font-mono mt-0.5">
+                          <div className="flex justify-between items-center text-2xs text-muted tabular-nums mt-0.5">
                             <span>{formatNumber(cat.fileCount)} files</span>
                             <span className="text-accent">{cat.percentageBytes.toFixed(1)}%</span>
                           </div>
                         </div>
 
                         {/* Progress Bar */}
-                        <div className="w-full bg-elevated h-1.5 rounded overflow-hidden mt-2 border border-border/50">
+                        <div className="w-full bg-elevated h-1.5 rounded-full overflow-hidden mt-3">
                           <div
-                            className="bg-accent h-full rounded transition-all"
-                            style={{ width: `${Math.min(cat.percentageBytes, 100)}%` }}
+                            className="anim-grow-x h-full rounded-full"
+                            style={{ width: `${Math.min(cat.percentageBytes, 100)}%`, backgroundColor: categoryColor(cat.category) }}
                           />
                         </div>
                       </div>
 
                       {/* Subcategory & App Preview */}
-                      <div className="pt-2 border-t border-border/60 text-[11px] text-muted space-y-1">
+                      <div className="pt-2 border-t border-border/60 text-2xs text-muted space-y-1">
                         {cat.subcategories.length > 0 ? (
                           <div className="truncate">
-                            <span className="text-secondary font-medium">Sub:</span> {cat.subcategories.map((s) => s.subcategory).join(', ')}
+                            {cat.subcategories.map((s) => s.subcategory.replace(/_/g, ' ')).join(', ')}
                           </div>
                         ) : null}
                         {cat.topApps.length > 0 ? (
@@ -549,7 +521,7 @@ export const StorageAnalysisView: React.FC = () => {
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-muted font-medium mr-1">Minimum Size:</span>
+                <span className="text-muted font-medium mr-1">At least</span>
                 {[
                   { label: '≥ 10 MB', bytes: 10485760 },
                   { label: '≥ 50 MB', bytes: 52428800 },
@@ -563,9 +535,9 @@ export const StorageAnalysisView: React.FC = () => {
                       setLargeFilesQuery({ minSizeBytes: s.bytes, page: 1 });
                       fetchLargeFiles(activeProfile?.sessionId);
                     }}
-                    className={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors ${
+                    className={`px-2 py-0.5 rounded text-2xs tabular-nums transition-colors ${
                       largeFilesQuery.minSizeBytes === s.bytes
-                        ? 'bg-accent text-white font-medium'
+                        ? 'bg-accent text-on-accent font-medium'
                         : 'bg-elevated text-secondary hover:text-primary hover:bg-elevated/80'
                     }`}
                   >
@@ -581,7 +553,7 @@ export const StorageAnalysisView: React.FC = () => {
                   value={largeFilesQuery.extension || ''}
                   onChange={(e) => setLargeFilesQuery({ extension: e.target.value, page: 1 })}
                   onKeyDown={(e) => e.key === 'Enter' && fetchLargeFiles(activeProfile?.sessionId)}
-                  className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary font-mono placeholder-muted focus:outline-none focus:border-accent w-28"
+                  className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary tabular-nums placeholder-muted focus:outline-none focus:border-accent w-28"
                 />
 
                 <select
@@ -590,11 +562,11 @@ export const StorageAnalysisView: React.FC = () => {
                     setLargeFilesQuery({ sortBy: e.target.value as any, page: 1 });
                     fetchLargeFiles(activeProfile?.sessionId);
                   }}
-                  className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary font-mono focus:outline-none focus:border-accent"
+                  className="bg-panel border border-border rounded px-2 py-1 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
                 >
-                  <option value="size_desc">Largest First</option>
-                  <option value="size_asc">Smallest First</option>
-                  <option value="modified_desc">Recently Modified</option>
+                  <option value="size_desc">Largest first</option>
+                  <option value="size_asc">Smallest first</option>
+                  <option value="modified_desc">Newest first</option>
                   <option value="name_asc">Name A-Z</option>
                 </select>
 
@@ -611,7 +583,7 @@ export const StorageAnalysisView: React.FC = () => {
 
             <div className="flex items-center justify-between text-xs text-muted">
               <span>
-                Matching Items: <strong className="text-primary font-mono">{formatNumber(largeFiles?.totalItems ?? 0)}</strong> • Storage Total: <strong className="text-accent font-mono">{formatBytes(largeFiles?.totalBytes ?? 0)}</strong>
+                Matching Items: <strong className="text-primary tabular-nums">{formatNumber(largeFiles?.totalItems ?? 0)}</strong> • Storage Total: <strong className="text-accent tabular-nums">{formatBytes(largeFiles?.totalBytes ?? 0)}</strong>
               </span>
               {largeFiles && largeFiles.totalPages > 1 && (
                 <div className="flex items-center gap-1">
@@ -653,33 +625,33 @@ export const StorageAnalysisView: React.FC = () => {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Card padding="md">
-                <span className="text-[11px] text-muted uppercase font-semibold">Unclassified Storage</span>
-                <div className="text-xl font-bold font-mono text-warning mt-1">
+                <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Unclassified</span>
+                <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
                   {formatBytes(unknownStorage?.totalUnknownBytes ?? 0)}
                 </div>
-                <span className="text-[11px] text-muted font-mono">{formatNumber(unknownStorage?.totalUnknownFiles ?? 0)} files</span>
+                <span className="mt-1 block text-2xs text-muted tabular-nums">{formatNumber(unknownStorage?.totalUnknownFiles ?? 0)} files</span>
               </Card>
 
               <Card padding="md">
-                <span className="text-[11px] text-muted uppercase font-semibold">Confidence Threshold</span>
-                <div className="text-xl font-bold font-mono text-primary mt-1">&lt; 60%</div>
-                <span className="text-[11px] text-muted">Preserved for user verification</span>
+                <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Counted as unknown below</span>
+                <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">&lt; 60%</div>
+                <span className="mt-1 block text-2xs text-muted">Needs your judgement</span>
               </Card>
 
               <Card padding="md">
-                <span className="text-[11px] text-muted uppercase font-semibold">Safety Guarantee</span>
-                <div className="text-xs font-semibold text-success mt-2">Zero Blind Deletions</div>
-                <span className="text-[11px] text-muted">Unknown data is never discarded</span>
+                <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Removal</span>
+                <div className="text-xs font-semibold text-success mt-2">Never automatic</div>
+                <span className="text-2xs text-muted">Unknown files are left alone</span>
               </Card>
             </div>
 
             {/* Top Unknown Directories Rollup */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-primary uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-primary ">
                   Top Unclassified Directories (Rollup)
                 </h3>
-                <span className="text-[11px] text-muted">Aggregated unclassified space by folder</span>
+                <span className="text-2xs text-muted">By folder</span>
               </div>
               <DataTable
                 columns={unknownDirColumns}
@@ -691,10 +663,10 @@ export const StorageAnalysisView: React.FC = () => {
             {/* Unknown Files Detailed List */}
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-primary uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-primary ">
                   Unclassified Files (Low Heuristic Confidence)
                 </h3>
-                <span className="text-[11px] text-muted">Click &quot;Create Rule&quot; to assign custom category</span>
+                <span className="text-2xs text-muted">Create a rule to give these a type</span>
               </div>
               <DataTable
                 columns={unknownFileColumns}
@@ -710,8 +682,8 @@ export const StorageAnalysisView: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs font-semibold text-primary uppercase tracking-wider">
-                  Category Files: {selectedCategory ? selectedCategory.toUpperCase() : 'None Selected'}
+                <h2 className="text-xs font-semibold text-primary ">
+                  {selectedCategory ? categoryLabel(selectedCategory) : 'Pick a type first'}
                 </h2>
                 {categoryFilePage && (
                   <Badge variant="neutral" size="sm">
@@ -724,7 +696,7 @@ export const StorageAnalysisView: React.FC = () => {
 
               {categoryFilePage && categoryFilePage.totalPages > 1 && (
                 <div className="flex items-center gap-1">
-                  <span className="text-muted font-mono text-[11px] mr-1">
+                  <span className="text-muted tabular-nums text-2xs mr-1">
                     Page {currentPage} of {categoryFilePage.totalPages}
                   </span>
                   <Button
@@ -759,7 +731,7 @@ export const StorageAnalysisView: React.FC = () => {
               emptyMessage={
                 selectedCategory
                   ? 'No files found in this category for the selected session.'
-                  : 'Select a storage category card from the 16 Storage Categories tab to inspect exact file paths.'
+                  : 'Select a storage category card from the Types tab to inspect exact file paths.'
               }
             />
           </div>
@@ -770,11 +742,11 @@ export const StorageAnalysisView: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xs font-semibold text-primary uppercase tracking-wider">
-                  Active Override Rules
+                <h2 className="text-xs font-semibold text-primary ">
+                  Active Rules
                 </h2>
-                <p className="text-[11px] text-muted">
-                  Rules take highest priority (Confidence 1.0) and map specific paths or subpaths to user-defined categories.
+                <p className="text-2xs text-muted">
+                  Your rules win over the built-in sorting.
                 </p>
               </div>
               <Button
@@ -791,8 +763,8 @@ export const StorageAnalysisView: React.FC = () => {
               <table className="w-full text-left text-xs">
                 <thead className="bg-elevated text-muted border-b border-border">
                   <tr>
-                    <th className="px-3 py-2">Pattern / Subpath</th>
-                    <th className="px-3 py-2">Target Category</th>
+                    <th className="px-3 py-2">Path contains</th>
+                    <th className="px-3 py-2">Type</th>
                     <th className="px-3 py-2">Subcategory</th>
                     <th className="px-3 py-2">Created</th>
                     <th className="px-3 py-2 text-right">Actions</th>
@@ -802,18 +774,18 @@ export const StorageAnalysisView: React.FC = () => {
                   {overrides.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-3 py-4 text-center text-muted">
-                        No manual override rules created yet. Built-in deterministic rules are actively classifying storage.
+                        No rules yet.
                       </td>
                     </tr>
                   ) : (
                     overrides.map((rule) => (
                       <tr key={rule.id} className="hover:bg-elevated/40">
-                        <td className="px-3 py-2 font-mono text-primary font-medium">{rule.pattern}</td>
+                        <td className="px-3 py-2 tabular-nums text-primary font-medium">{rule.pattern}</td>
                         <td className="px-3 py-2 capitalize">
-                          <Badge variant="accent" size="sm">{rule.category}</Badge>
+                          <Badge variant="accent" size="sm">{categoryLabel(rule.category)}</Badge>
                         </td>
-                        <td className="px-3 py-2 text-secondary font-mono">{rule.subcategory || '—'}</td>
-                        <td className="px-3 py-2 text-muted font-mono">{rule.createdAt.slice(0, 10)}</td>
+                        <td className="px-3 py-2 text-secondary tabular-nums">{rule.subcategory || '—'}</td>
+                        <td className="px-3 py-2 text-muted tabular-nums">{rule.createdAt.slice(0, 10)}</td>
                         <td className="px-3 py-2 text-right">
                           <button
                             onClick={() => deleteOverride(rule.id)}
@@ -837,8 +809,8 @@ export const StorageAnalysisView: React.FC = () => {
       <Modal
         isOpen={isOverrideModalOpen}
         onClose={() => setIsOverrideModalOpen(false)}
-        title="Add Storage Category Override Rule"
-        description="Override default heuristics by mapping a specific path or substring to a chosen category with 100% confidence."
+        title="Add a rule"
+        description="Files whose path contains this text will always get the type you choose."
         maxWidth="md"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -857,44 +829,44 @@ export const StorageAnalysisView: React.FC = () => {
       >
         <div className="space-y-3">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-secondary">Path Pattern / Substring</label>
+            <label className="text-xs font-medium text-secondary">Path contains</label>
             <input
               type="text"
               value={overridePattern}
               onChange={(e) => setOverridePattern(e.target.value)}
               placeholder="e.g. /my-custom-builds or D:\Databases"
-              className="w-full bg-elevated border border-border rounded px-3 py-2 text-xs text-primary focus:outline-none focus:border-accent font-mono"
+              className="w-full bg-elevated border border-border rounded px-3 py-2 text-xs text-primary focus:outline-none focus:border-accent tabular-nums"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-secondary">Target Category</label>
+            <label className="text-xs font-medium text-secondary">Type</label>
             <select
               value={overrideCategory}
               onChange={(e) => setOverrideCategory(e.target.value)}
               className="w-full bg-elevated border border-border rounded px-3 py-2 text-xs text-primary focus:outline-none focus:border-accent"
             >
-              <option value="os">Operating System</option>
+              <option value="os">macOS & system</option>
               <option value="applications">Applications</option>
-              <option value="developer">Developer Storage</option>
-              <option value="temporary">Temporary Files</option>
-              <option value="documents">Personal Documents</option>
+              <option value="developer">Developer</option>
+              <option value="temporary">Temporary files</option>
+              <option value="documents">Documents</option>
               <option value="images">Images</option>
               <option value="videos">Videos</option>
               <option value="audio">Audio</option>
-              <option value="archives">Downloads & Archives</option>
-              <option value="browsers">Browser Storage</option>
-              <option value="cloud">Cloud Synchronization</option>
+              <option value="archives">Archives</option>
+              <option value="browsers">Browsers</option>
+              <option value="cloud">Cloud sync</option>
               <option value="gaming">Gaming</option>
               <option value="backups">Backups & Recovery</option>
-              <option value="vm_emulators">Virtual Machines & Emulators</option>
-              <option value="hidden">Hidden Storage</option>
-              <option value="unknown">Unknown Storage</option>
+              <option value="vm_emulators">Virtual machines</option>
+              <option value="hidden">Hidden files</option>
+              <option value="unknown">Unclassified</option>
             </select>
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-secondary">Custom Subcategory Label (Optional)</label>
+            <label className="text-xs font-medium text-secondary">Label (optional)</label>
             <input
               type="text"
               value={overrideSubcategory}

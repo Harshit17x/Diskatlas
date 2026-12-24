@@ -23,14 +23,19 @@ export function formatBytes(bytes: number, decimals: number = 2): string {
 }
 
 /**
- * Formats a database timestamp in the user's own time zone. SQLite stores UTC, sometimes
- * without saying so.
+ * Reads a database timestamp. SQLite stores UTC, sometimes without saying so.
  */
-export function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return '—';
+export function parseTimestamp(value: string | null | undefined): Date | null {
+  if (!value) return null;
   const iso = value.trim().replace(' ', 'T');
   const date = new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`);
-  if (Number.isNaN(date.getTime())) return value;
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Formats a database timestamp in the user's own time zone. */
+export function formatTimestamp(value: string | null | undefined): string {
+  const date = parseTimestamp(value);
+  if (!date) return value || '—';
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 

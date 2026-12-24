@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
+import { categoryLabel } from '../../utils/categories';
 import { Badge } from '../common/Badge';
 import { useCleanupStore } from '../../stores/cleanupStore';
 import { formatBytes } from '../../utils/formatters';
@@ -71,8 +72,8 @@ export const CleanupConfirmationModal: React.FC = () => {
     <Modal
       isOpen={confirmationModalOpen}
       onClose={handleClose}
-      title={isDirectMode ? pendingDirectCleanup.title : 'Confirm Storage Cleanup'}
-      description="Review selected items and grant explicit permission before moving files to Trash or deleting"
+      title={isDirectMode ? pendingDirectCleanup.title : 'Review before cleaning'}
+      description="Nothing is touched until you confirm below."
       maxWidth="lg"
       footer={
         <div className="flex items-center justify-between w-full">
@@ -97,7 +98,7 @@ export const CleanupConfirmationModal: React.FC = () => {
               )
             }
           >
-            {executingCleanup ? 'Cleaning up...' : 'Execute Confirmed Cleanup'}
+            {executingCleanup ? 'Cleaning up...' : 'Move items'}
           </Button>
         </div>
       }
@@ -105,7 +106,7 @@ export const CleanupConfirmationModal: React.FC = () => {
       <div className="space-y-4 max-h-[68vh] overflow-y-auto pr-1">
         {/* Error notification */}
         {error && (
-          <div className="p-3 bg-[#DB6262]/10 border border-[#DB6262]/30 rounded text-xs text-[#DB6262] flex items-start gap-2">
+          <div className="p-3 bg-danger/10 border border-danger/30 rounded text-xs text-danger flex items-start gap-2">
             <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -114,13 +115,13 @@ export const CleanupConfirmationModal: React.FC = () => {
         {/* 1. Summary Metrics */}
         <div className="grid grid-cols-2 gap-3 p-3 bg-elevated/40 border border-border rounded">
           <div>
-            <span className="text-[11px] text-secondary uppercase font-mono">Selected Items</span>
+            <span className="text-2xs text-secondary tabular-nums">Items</span>
             <div className="text-base font-semibold text-primary mt-0.5">
               {selectedCandidates.length} items
             </div>
           </div>
           <div>
-            <span className="text-[11px] text-secondary uppercase font-mono">Estimated Reclaimed</span>
+            <span className="text-2xs text-secondary tabular-nums">Space freed</span>
             <div className="text-base font-semibold text-accent mt-0.5">
               {formatBytes(totalReclaimableBytes)}
             </div>
@@ -133,7 +134,7 @@ export const CleanupConfirmationModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <RotateCcw className="w-4 h-4 text-success" />
               <span className="text-xs font-semibold text-primary">
-                Reversible Mode (Recycle Bin / Trash)
+                Move to Trash
               </span>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
@@ -146,14 +147,14 @@ export const CleanupConfirmationModal: React.FC = () => {
               <div className="w-9 h-5 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-success"></div>
             </label>
           </div>
-          <p className="text-[11px] text-secondary leading-relaxed">
+          <p className="text-2xs text-secondary leading-relaxed">
             {useRecycleBin ? (
               <span className="text-success">
-                Items will be sent to the system Recycle Bin / Trash, allowing you to easily restore them if needed.
+                You can put items back from the Trash.
               </span>
             ) : (
-              <span className="text-[#DB6262] font-semibold">
-                Permanent deletion: Items will be removed directly from the disk without moving to the Recycle Bin.
+              <span className="text-danger font-semibold">
+                Items will be deleted for good. This cannot be undone.
               </span>
             )}
           </p>
@@ -165,10 +166,10 @@ export const CleanupConfirmationModal: React.FC = () => {
             <CloudOff className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <span className="font-semibold text-warning">
-                Cloud Sync Propagation Notice ({cloudSyncedItems.length} items)
+                {cloudSyncedItems.length} items are synced to the cloud
               </span>
-              <p className="text-[11px] text-secondary">
-                One or more selected files reside in cloud-synced folders (OneDrive, Google Drive, Dropbox, iCloud). Deleting them will sync deletions across your cloud storage and connected devices.
+              <p className="text-2xs text-secondary">
+                Removing them here also removes them from OneDrive, Google Drive, Dropbox or iCloud, and from your other devices.
               </p>
             </div>
           </div>
@@ -180,10 +181,10 @@ export const CleanupConfirmationModal: React.FC = () => {
             <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <span className="font-semibold text-primary">
-                {reviewRequiredItems.length} items require user discretion
+                Check {reviewRequiredItems.length} items first
               </span>
-              <p className="text-[11px] text-secondary">
-                These files may include project outputs, archives, or application caches that might need to be recompiled or redownloaded if required later.
+              <p className="text-2xs text-secondary">
+                You may need to build or download them again later.
               </p>
             </div>
           </div>
@@ -191,9 +192,9 @@ export const CleanupConfirmationModal: React.FC = () => {
 
         {/* 5. Exact Files Selected Preview */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-secondary font-mono">
-            <span>PREVIEW OF ITEMS TO CLEAN ({selectedCandidates.length})</span>
-            <span>TOTAL: {formatBytes(totalReclaimableBytes)}</span>
+          <div className="flex items-center justify-between text-xs text-secondary tabular-nums">
+            <span>Items</span>
+            <span>{formatBytes(totalReclaimableBytes)}</span>
           </div>
           <div className="max-h-44 overflow-y-auto border border-border rounded divide-y divide-border bg-elevated">
             {selectedCandidates.map((c) => (
@@ -202,16 +203,16 @@ export const CleanupConfirmationModal: React.FC = () => {
                   <FileText className="w-3.5 h-3.5 text-muted shrink-0" />
                   <div className="truncate">
                     <span className="font-medium text-primary block truncate">{c.name}</span>
-                    <span className="text-[10px] text-secondary font-mono block truncate" title={c.path}>
+                    <span className="text-3xs text-secondary tabular-nums block truncate" title={c.path}>
                       {c.path}
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Badge variant="neutral" size="sm">
-                    {c.category}
+                    {categoryLabel(c.category)}
                   </Badge>
-                  <span className="font-mono text-xs font-semibold text-accent">
+                  <span className="tabular-nums text-xs font-semibold text-accent">
                     {formatBytes(c.sizeBytes)}
                   </span>
                 </div>
@@ -225,12 +226,12 @@ export const CleanupConfirmationModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-accent" />
             <span className="text-xs font-semibold text-primary">
-              Explicit Safety Confirmation
+              Confirm
             </span>
           </div>
-          <p className="text-[11px] text-secondary">
-            To prevent accidental or automated deletions, please type{' '}
-            <code className="text-accent bg-panel px-1.5 py-0.5 rounded font-mono font-bold">
+          <p className="text-2xs text-secondary">
+            To go ahead, type{' '}
+            <code className="text-accent bg-panel px-1.5 py-0.5 rounded font-semibold tabular-nums tracking-tight">
               CONFIRM_CLEANUP
             </code>{' '}
             below:
@@ -240,7 +241,7 @@ export const CleanupConfirmationModal: React.FC = () => {
             value={inputPhrase}
             onChange={(e) => setInputPhrase(e.target.value)}
             placeholder="Type CONFIRM_CLEANUP here"
-            className="w-full bg-panel border border-border rounded px-3 py-1.5 text-xs text-primary font-mono focus:outline-none focus:border-accent"
+            className="w-full bg-panel border border-border rounded px-3 py-1.5 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
           />
         </div>
       </div>
