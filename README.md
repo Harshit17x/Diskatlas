@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="#download">Download for Mac</a> ·
   <a href="LICENSE">MIT licence</a> ·
   <a href="#build-it">Build it</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -18,6 +19,18 @@
 <p align="center">
   <img src="docs/screenshots/demo.gif" width="860" alt="Switching between light and dark, opening a storage type and moving to the treemap">
 </p>
+
+## Download
+
+**[Download the latest version for Mac](https://github.com/Harshit17x/Diskatlas/releases/latest)** (Apple Silicon, macOS 11 or newer)
+
+The app is **not signed by Apple yet**, so macOS blocks it the first time:
+
+1. Open the `.dmg` and drag DiskAtlas to Applications.
+2. Open DiskAtlas, then close the warning.
+3. Go to System Settings → Privacy & Security, scroll down and choose **Open Anyway**.
+
+Prefer not to? [Build it yourself](#build-it) from the source.
 
 ## What it does
 
@@ -64,7 +77,7 @@ More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 
 ## Status
 
-macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. There is no ready-made download yet, so build it from source.
+macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. The ready-made download is for Apple Silicon Macs; on anything else, build it from source.
 
 macOS hides some folders from every app. To include them, allow DiskAtlas in System Settings → Privacy & Security → Full Disk Access.
 
