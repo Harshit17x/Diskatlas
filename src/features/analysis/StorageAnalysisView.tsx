@@ -615,7 +615,7 @@ export const StorageAnalysisView: React.FC = () => {
             <DataTable
               columns={largeFileColumns}
               data={largeFiles?.items || []}
-              emptyMessage={largeFilesLoading ? 'Filtering large files...' : 'No files found matching the large files filter criteria.'}
+              emptyMessage={largeFilesLoading ? 'Loading large files…' : 'No files match this filter.'}
             />
           </div>
         )}
@@ -656,7 +656,7 @@ export const StorageAnalysisView: React.FC = () => {
               <DataTable
                 columns={unknownDirColumns}
                 data={unknownStorage?.topUnknownDirectories || []}
-                emptyMessage={unknownStorageLoading ? 'Aggregating unclassified folders...' : 'No unknown directories detected.'}
+                emptyMessage={unknownStorageLoading ? 'Loading folders…' : 'No unclassified folders.'}
               />
             </div>
 
@@ -664,14 +664,14 @@ export const StorageAnalysisView: React.FC = () => {
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-primary ">
-                  Unclassified Files (Low Heuristic Confidence)
+                  Unclassified files
                 </h3>
                 <span className="text-2xs text-muted">Create a rule to give these a type</span>
               </div>
               <DataTable
                 columns={unknownFileColumns}
                 data={unknownStorage?.items || []}
-                emptyMessage={unknownStorageLoading ? 'Loading unknown files...' : 'No unclassified files found.'}
+                emptyMessage={unknownStorageLoading ? 'Loading files…' : 'No unclassified files.'}
               />
             </div>
           </div>
@@ -730,8 +730,8 @@ export const StorageAnalysisView: React.FC = () => {
               data={categoryFilePage?.items || []}
               emptyMessage={
                 selectedCategory
-                  ? 'No files found in this category for the selected session.'
-                  : 'Select a storage category card from the Types tab to inspect exact file paths.'
+                  ? 'No files of this type in this scan.'
+                  : 'Pick a type in the Types tab to see its files.'
               }
             />
           </div>

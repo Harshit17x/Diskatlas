@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { PermissionHint } from '../../components/common/PermissionHint';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -383,10 +384,11 @@ export const ApplicationsView: React.FC = () => {
           {loadingInventory && !inventory ? (
             <Card className="p-8 text-center text-xs text-secondary">
               Measuring your apps and their data.
+              <PermissionHint className="mt-2" />
             </Card>
           ) : filteredApps.length === 0 ? (
             <Card className="p-8 text-center text-xs text-secondary">
-              No installed user application bundles matched your filter.
+              No apps match your search.
             </Card>
           ) : (
             filteredApps.map((app) => {
@@ -582,7 +584,7 @@ export const ApplicationsView: React.FC = () => {
           <DataTable
             columns={classifiedColumns}
             data={classifiedApps}
-            emptyMessage="No classified application inventory from a full scan yet. Click 'Load from scan' or use Installed Applications above."
+            emptyMessage="Nothing from a scan yet. Choose Load from scan, or open Installed."
           />
         </div>
       )}

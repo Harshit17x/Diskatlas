@@ -278,7 +278,7 @@ impl IntelligenceService {
                             category,
                             group: RecommendationGroup::ReviewRequired,
                             risk_level: RiskLevel::Low,
-                            reason: format!("Exact binary SHA-256 duplicate copy of '{}'.", name),
+                            reason: format!("Exact copy of '{}'.", name),
                             confidence: 1.0,
                             recoverable_bytes: size_bytes,
                             expected_consequences: "At least one identical copy stays on disk.".to_string(),
@@ -391,14 +391,14 @@ impl IntelligenceService {
                         group,
                         risk_level: RiskLevel::Moderate,
                         reason: if is_old {
-                            "Third-party package tree ('node_modules') in an inactive repository unmodified for over 90 days.".to_string()
+                            "Downloaded packages ('node_modules') of a project unchanged for over 90 days.".to_string()
                         } else {
-                            "Substantial third-party dependency directory ('node_modules').".to_string()
+                            "Downloaded packages ('node_modules') of a project.".to_string()
                         },
                         confidence: 0.90,
                         recoverable_bytes: size_bytes,
-                        expected_consequences: "Project requires executing 'npm install' or 'pnpm install' before next run.".to_string(),
-                        recommended_action: "If the project is currently in cold storage, delete dependencies; otherwise preserve.".to_string(),
+                        expected_consequences: "You need to run 'npm install' or 'pnpm install' before using the project again.".to_string(),
+                        recommended_action: "Remove it if you are not working on this project; otherwise keep it.".to_string(),
                         created_at: crate::storage::utc_iso_now(),
                     });
                 }
@@ -447,11 +447,11 @@ impl IntelligenceService {
                     category: cat,
                     group: RecommendationGroup::SystemProtected,
                     risk_level: RiskLevel::Critical,
-                    reason: format!("Operating system component or kernel memory structure ('{}').", name),
+                    reason: format!("Part of the operating system ('{}').", name),
                     confidence: 1.0,
                     recoverable_bytes: 0, // 0 recoverable because user tools must NOT touch system files
-                    expected_consequences: "Direct modification or deletion causes immediate operating system instability, BSOD, or boot corruption.".to_string(),
-                    recommended_action: "Protected by system kernel. Non-destructive inspection only. Never modify or delete.".to_string(),
+                    expected_consequences: "Removing it could stop your computer from starting.".to_string(),
+                    recommended_action: "Leave it alone. DiskAtlas will not remove it.".to_string(),
                     created_at: crate::storage::utc_iso_now(),
                 });
             }
@@ -496,14 +496,14 @@ impl IntelligenceService {
                     group: RecommendationGroup::MoveOrArchive,
                     risk_level: RiskLevel::Moderate,
                     reason: format!(
-                        "Very large high-definition video archive ({}) occupying primary SSD space{}.",
+                        "Very large video ({}) on your main drive{}.",
                         name,
-                        if is_old { " without recent modifications" } else { "" }
+                        if is_old { ", unchanged for a long time" } else { "" }
                     ),
                     confidence: 0.85,
                     recoverable_bytes: size_bytes,
-                    expected_consequences: "Media content is preserved but offloaded from high-speed local drive.".to_string(),
-                    recommended_action: "Migrate cold video archive to external storage, NAS, or archival storage.".to_string(),
+                    expected_consequences: "The video is kept, but on another drive.".to_string(),
+                    recommended_action: "Move it to an external drive if you rarely watch it.".to_string(),
                     created_at: crate::storage::utc_iso_now(),
                 });
             }
@@ -545,11 +545,11 @@ impl IntelligenceService {
                     category: "applications".to_string(),
                     group: RecommendationGroup::UninstallOfficial,
                     risk_level: RiskLevel::High,
-                    reason: format!("Installed application package executable ('{}').", target_app),
+                    reason: format!("Part of an installed app ('{}').", target_app),
                     confidence: 0.95,
                     recoverable_bytes: size_bytes,
-                    expected_consequences: "Raw deletion of application directories leaves dangling registry entries and broken system integrations.".to_string(),
-                    recommended_action: "Uninstall using official operating system uninstaller (Settings > Apps or vendor uninstaller).".to_string(),
+                    expected_consequences: "Deleting app files by hand can leave settings and other files behind.".to_string(),
+                    recommended_action: "Uninstall the app instead of deleting its files.".to_string(),
                     created_at: crate::storage::utc_iso_now(),
                 });
             }
@@ -704,9 +704,9 @@ impl IntelligenceService {
             if dup_summary.recoverable_bytes > 0 {
                 findings.push(StorageFinding {
                     id: "finding-safe-reclaim".to_string(),
-                    title: "Immediate Reclaimable Storage Identified".to_string(),
+                    title: "Space you can free now".to_string(),
                     description: format!(
-                        "Discovered {} items that can be downloaded or built again (old installers, build output, unused dependencies) taking {}.",
+                        "{} items that can be downloaded or built again (old installers, build output, unused dependencies) taking {}.",
                         dup_summary.count,
                         format_bytes_internal(dup_summary.recoverable_bytes)
                     ),
@@ -721,9 +721,9 @@ impl IntelligenceService {
         if let Some(sys_summary) = group_summaries.get("system_protected") {
             findings.push(StorageFinding {
                 id: "finding-system-protected".to_string(),
-                title: "Protected Operating System Footprint".to_string(),
+                title: "Used by the system".to_string(),
                 description: format!(
-                    "Operating system kernel, pagefiles, and recovery stores consume {} across {} indexed items. Strictly quarantined.",
+                    "System files take {} in {} items. DiskAtlas never removes them.",
                     format_bytes_internal(sys_summary.total_bytes),
                     sys_summary.count
                 ),
@@ -738,9 +738,9 @@ impl IntelligenceService {
             if media_summary.total_bytes > 0 {
                 findings.push(StorageFinding {
                     id: "finding-cold-media".to_string(),
-                    title: "Cold Media & High-Definition Video Footprint".to_string(),
+                    title: "Large videos".to_string(),
                     description: format!(
-                        "Large video files occupying {} on primary storage. Candidates for offloading to external media.",
+                        "Videos take {}. Moving them to an external drive would free that space.",
                         format_bytes_internal(media_summary.total_bytes)
                     ),
                     severity: "advisory".to_string(),
@@ -784,17 +784,17 @@ impl IntelligenceService {
                 };
 
                 let explanation = if is_system {
-                    "Critical operating system protected component.".to_string()
+                    "Part of the operating system.".to_string()
                 } else if cat == "developer" {
-                    "Developer tool or compilation output package.".to_string()
+                    "Developer tool or build output.".to_string()
                 } else if cat == "videos" {
-                    "High-definition video recording or raw media.".to_string()
+                    "Video or raw media.".to_string()
                 } else if cat == "downloads" || cat == "archives" {
-                    "Downloaded distribution image or setup installer.".to_string()
+                    "Downloaded disk image or installer.".to_string()
                 } else if cat == "vm_emulators" {
-                    "Virtual machine hard disk image or container snapshot.".to_string()
+                    "Virtual machine disk or container image.".to_string()
                 } else {
-                    format!("Large {} storage consumer on volume.", cat)
+                    "One of the largest files on this drive.".to_string()
                 };
 
                 largest_consumers.push(StorageConsumer {

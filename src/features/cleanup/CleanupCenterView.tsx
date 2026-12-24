@@ -210,7 +210,7 @@ export const CleanupCenterView: React.FC = () => {
     },
     {
       accessorKey: 'signalType',
-      header: 'Heuristic Signal',
+      header: 'Why it is listed',
       cell: ({ row }) => getSignalBadge(row.original.signalType),
     },
     {
@@ -922,7 +922,7 @@ export const CleanupCenterView: React.FC = () => {
               </p>
             </div>
             <Badge variant="accent" size="sm">
-              {auditTotalItems} Total Logged Actions
+              {auditTotalItems} recorded
             </Badge>
           </div>
 

@@ -110,12 +110,12 @@ export const StorageIntelligenceView: React.FC = () => {
   const getConfidenceBadge = (confidence: number) => {
     const pct = Math.round(confidence * 100);
     if (confidence >= 0.95) {
-      return <Badge variant="success" size="sm">{pct}% Evidence</Badge>;
+      return <Badge variant="success" size="sm">{pct}% sure</Badge>;
     }
     if (confidence >= 0.8) {
-      return <Badge variant="accent" size="sm">{pct}% Evidence</Badge>;
+      return <Badge variant="accent" size="sm">{pct}% sure</Badge>;
     }
-    return <Badge variant="neutral" size="sm">{pct}% Heuristic</Badge>;
+    return <Badge variant="neutral" size="sm">{pct}% sure</Badge>;
   };
 
   const consumerColumns: ColumnDef<StorageConsumer>[] = [

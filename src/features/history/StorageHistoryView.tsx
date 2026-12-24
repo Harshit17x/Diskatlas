@@ -107,7 +107,7 @@ export const StorageHistoryView: React.FC = () => {
       case 'completed':
         return <Badge variant="success" size="sm">Completed</Badge>;
       case 'completedWithErrors':
-        return <Badge variant="warning" size="sm">ERRORS</Badge>;
+        return <Badge variant="success" size="sm">Completed, some skipped</Badge>;
       case 'interrupted':
         return <Badge variant="danger" size="sm">Interrupted</Badge>;
       case 'running':
@@ -710,8 +710,8 @@ export const StorageHistoryView: React.FC = () => {
         <Modal
           isOpen={true}
           onClose={clearSelectedSession}
-          title={`Scan Session: ${selectedSessionDetails.session.id.slice(0, 8)}...`}
-          description={`Volume ${selectedSessionDetails.session.driveId} • ${selectedSessionDetails.session.rootPath}`}
+          title="Scan details"
+          description={selectedSessionDetails.session.rootPath}
           maxWidth="lg"
           footer={
             <div className="flex items-center justify-between w-full">

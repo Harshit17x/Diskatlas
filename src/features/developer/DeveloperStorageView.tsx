@@ -241,10 +241,10 @@ export const DeveloperStorageView: React.FC = () => {
             <Code2 className="w-3.5 h-3.5 text-accent" />
           </div>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {formatBytes(profile?.totalDeveloperBytes ?? 0)}
+            {profile || !isLoading ? formatBytes(profile?.totalDeveloperBytes ?? 0) : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted tabular-nums">
-            Across {profile?.totalProjects ?? 0} repositories
+            {profile || !isLoading ? `Across ${profile?.totalProjects ?? 0} repositories` : 'Measuring…'}
           </span>
         </Card>
 
@@ -254,10 +254,10 @@ export const DeveloperStorageView: React.FC = () => {
             <Boxes className="w-3.5 h-3.5 text-accent" />
           </div>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {docker?.isAvailable ? formatBytes(docker.totalBytes) : 'Inactive'}
+            {docker?.isAvailable ? formatBytes(docker.totalBytes) : docker || !isLoading ? 'Not running' : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted tabular-nums truncate block" title={docker?.statusMessage}>
-            {docker?.statusMessage || 'Checking engine'}
+            {docker?.statusMessage || (isLoading ? 'Checking Docker…' : 'Could not check Docker')}
           </span>
         </Card>
 
@@ -267,7 +267,7 @@ export const DeveloperStorageView: React.FC = () => {
             <Package className="w-3.5 h-3.5 text-secondary" />
           </div>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {formatBytes(totalGlobalSize)}
+            {isLoading && !profile ? '—' : formatBytes(totalGlobalSize)}
           </div>
           <span className="mt-1 block text-2xs text-muted tabular-nums">
             Cargo, npm, pnpm, Gradle, pip
@@ -280,7 +280,7 @@ export const DeveloperStorageView: React.FC = () => {
             <Cpu className="w-3.5 h-3.5 text-secondary" />
           </div>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {profile?.ecosystems.length ?? 0}
+            {profile || !isLoading ? profile?.ecosystems.length ?? 0 : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted tabular-nums">
             Languages and tools
@@ -362,9 +362,11 @@ export const DeveloperStorageView: React.FC = () => {
               columns={projectColumns}
               data={filteredProjects}
               emptyMessage={
-                profile
-                  ? 'No developer projects discovered in the selected session. Projects are identified by package.json, Cargo.toml, pyproject.toml, pom.xml, CMakeLists.txt or .git.'
-                  : 'Select a completed scan session from the dropdown above to analyze software project storage.'
+                isLoading
+                  ? 'Looking for projects…'
+                  : profile
+                    ? 'No projects found in this scan. A project is a folder with a file like package.json, Cargo.toml or pom.xml, or a .git folder.'
+                    : 'Scan your drive to see your projects here.'
               }
             />
           </div>

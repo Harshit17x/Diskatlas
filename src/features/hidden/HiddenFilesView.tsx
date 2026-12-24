@@ -160,6 +160,10 @@ export const HiddenFilesView: React.FC = () => {
     },
   ];
 
+  // The list holds larger files only, so its own total would come out below these parts.
+  const totalHiddenBytes =
+    (hiddenFiles?.systemProtectedBytes ?? 0) + (hiddenFiles?.dotfilesBytes ?? 0) + (hiddenFiles?.userHiddenBytes ?? 0);
+
   return (
     <div className="space-y-5">
       {/* 1. Header & Actions */}
@@ -185,10 +189,10 @@ export const HiddenFilesView: React.FC = () => {
         <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Total hidden</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {formatBytes(hiddenFiles?.totalBytes ?? 0)}
+            {hiddenFiles || !hiddenFilesLoading ? formatBytes(totalHiddenBytes) : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted tabular-nums">
-            {formatNumber(hiddenFiles?.totalItems ?? 0)} files and folders
+            {hiddenFiles || !hiddenFilesLoading ? `${formatNumber(hiddenFiles?.totalItems ?? 0)} larger files listed below` : 'Looking…'}
           </span>
         </Card>
 
@@ -198,7 +202,7 @@ export const HiddenFilesView: React.FC = () => {
             System
           </span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {formatBytes(hiddenFiles?.systemProtectedBytes ?? 0)}
+            {hiddenFiles || !hiddenFilesLoading ? formatBytes(hiddenFiles?.systemProtectedBytes ?? 0) : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted">Used by macOS or Windows</span>
         </Card>
@@ -206,7 +210,7 @@ export const HiddenFilesView: React.FC = () => {
         <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Dotfiles</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {formatBytes(hiddenFiles?.dotfilesBytes ?? 0)}
+            {hiddenFiles || !hiddenFilesLoading ? formatBytes(hiddenFiles?.dotfilesBytes ?? 0) : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted">Tools and shell settings</span>
         </Card>
@@ -217,7 +221,7 @@ export const HiddenFilesView: React.FC = () => {
             App data and other
           </span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
-            {formatBytes(hiddenFiles?.userHiddenBytes ?? 0)}
+            {hiddenFiles || !hiddenFilesLoading ? formatBytes(hiddenFiles?.userHiddenBytes ?? 0) : '—'}
           </div>
           <span className="mt-1 block text-2xs text-muted">Hidden by you or an app</span>
         </Card>
@@ -273,8 +277,8 @@ export const HiddenFilesView: React.FC = () => {
           data={hiddenFiles?.items ?? []}
           emptyMessage={
             hiddenFilesLoading
-              ? 'Auditing hidden attributes across scan records...'
-              : 'No hidden or system files matched the active filters.'
+              ? 'Looking for hidden files…'
+              : 'No hidden files match this filter.'
           }
         />
 

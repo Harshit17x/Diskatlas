@@ -181,7 +181,7 @@ export const DuplicateFinderView: React.FC = () => {
             <h3 className="text-sm font-semibold text-primary">Could not finish</h3>
             <p className="text-xs text-muted max-w-sm mx-auto">
               {error.includes('No completed scan')
-                ? 'No completed scan session found in the local database. Please start a filesystem scan to analyze duplicates.'
+                ? 'Scan your drive first, then look for duplicates.'
                 : error}
             </p>
           </Card>

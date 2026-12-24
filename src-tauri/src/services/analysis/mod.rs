@@ -635,12 +635,12 @@ impl AnalysisService {
 
     fn forgotten_safety_note(signal_type: &str) -> &'static str {
         match signal_type {
-            "old_download" => "Downloaded item untouched for months. Software may already be installed or file processed.",
-            "old_installer" => "Standalone application installer or OS disk image. Original installation has likely concluded.",
-            "old_archive" => "Archive file unmodified over threshold. Extracted contents may already reside on disk.",
-            "old_backup" => "Manual backup or duplicate copy file. Verify if superseded by main version.",
-            "stale_build_artifact" => "Compiled project artifact in an inactive repository. Can be rebuilt from source code.",
-            _ => "Aged item identified by forgotten-storage heuristics.",
+            "old_download" => "Downloaded months ago and not changed since.",
+            "old_installer" => "An installer. You may have installed it already.",
+            "old_archive" => "An old archive. You may have unpacked it already.",
+            "old_backup" => "A backup or copy. Check that you still have the main version.",
+            "stale_build_artifact" => "Build output of an old project. It can be built again.",
+            _ => "Not changed for a long time.",
         }
     }
 
@@ -745,25 +745,25 @@ impl AnalysisService {
             (
                 "system_protected".to_string(),
                 "system_protected".to_string(),
-                "Protected by operating system. Non-destructive inspection only.".to_string(),
+                "Part of the system. DiskAtlas will not remove it.".to_string(),
             )
         } else if p_lower.contains("appdata") || p_lower.contains("/library/caches") || p_lower.contains(".cache") {
             (
                 "app_hidden".to_string(),
                 "app_managed".to_string(),
-                "Application configuration or state folder. Managed by installed software.".to_string(),
+                "Settings or data of an installed app.".to_string(),
             )
         } else if name.starts_with('.') || n_lower.starts_with('.') {
             (
                 "dotfile".to_string(),
                 "user_managed".to_string(),
-                "Dotfile or dot-directory containing user or developer tool configuration.".to_string(),
+                "Settings of a tool or shell.".to_string(),
             )
         } else if is_hidden {
             (
                 "user_hidden".to_string(),
                 "user_managed".to_string(),
-                "Hidden attribute set. Visible upon request.".to_string(),
+                "Marked as hidden.".to_string(),
             )
         } else {
             (

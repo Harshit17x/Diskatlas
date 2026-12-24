@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
+import { PermissionHint } from '../../components/common/PermissionHint';
 import { Badge } from '../../components/common/Badge';
 import { useScanStore } from '../../stores/scanStore';
 import { useDriveStore } from '../../stores/driveStore';
@@ -129,6 +130,8 @@ export const ScanModal: React.FC = () => {
   };
 
   const isCompleted = summary !== null;
+  const isAddingUp =
+    !progress?.currentFile && /^(Rolling up|Finalizing|Profiling|Generating)/.test(progress?.currentPath ?? '');
 
   return (
     <Modal
@@ -384,11 +387,7 @@ export const ScanModal: React.FC = () => {
                   ? 'Scan Paused'
                   : progress?.currentFile
                   ? 'Reading files'
-                  : progress?.currentPath &&
-                    (progress.currentPath.startsWith('Rolling up') ||
-                      progress.currentPath.startsWith('Finalizing') ||
-                      progress.currentPath.startsWith('Profiling') ||
-                      progress.currentPath.startsWith('Generating'))
+                  : isAddingUp
                   ? 'Adding up the results'
                   : 'Reading files'}
               </span>
@@ -411,6 +410,10 @@ export const ScanModal: React.FC = () => {
               {isPaused && <Badge variant="warning">PAUSED</Badge>}
             </div>
           </div>
+
+          {!isPaused && !isAddingUp && (
+            <PermissionHint progress={`${progress?.filesScanned ?? 0} ${progress?.currentPath ?? ''}`} />
+          )}
 
           {/* Metric Counter Cards */}
           <div className="grid grid-cols-4 gap-2">

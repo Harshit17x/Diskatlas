@@ -37,7 +37,7 @@ export const DriveList: React.FC = () => {
         <HardDrive className="w-8 h-8 text-muted mx-auto mb-2" />
         <h3 className="text-xs font-semibold text-primary">No drives found</h3>
         <p className="text-2xs text-secondary mt-1 max-w-sm mx-auto">
-          Verify device permissions or click refresh to re-enumerate disks.
+          Check that the drive is connected, then refresh.
         </p>
         <Button variant="secondary" size="sm" className="mt-4" onClick={fetchDrives}>
           Refresh Drives

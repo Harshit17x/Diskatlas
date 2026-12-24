@@ -8,7 +8,7 @@
  * to match Apple macOS System Settings, Finder, and physical hardware drive ratings.
  */
 export function formatBytes(bytes: number, decimals: number = 2): string {
-  if (bytes === 0) return '0 B';
+  if (bytes === 0) return '0\u00a0B';
   if (bytes < 0) return '-' + formatBytes(-bytes, decimals);
 
   const k = 1000;
@@ -19,7 +19,8 @@ export function formatBytes(bytes: number, decimals: number = 2): string {
   const safeIndex = Math.min(Math.max(i, 0), sizes.length - 1);
   const value = bytes / Math.pow(k, safeIndex);
 
-  return `${parseFloat(value.toFixed(dm))} ${sizes[safeIndex]}`;
+  // A non-breaking space keeps the unit on the same line as its number.
+  return `${parseFloat(value.toFixed(dm))}\u00a0${sizes[safeIndex]}`;
 }
 
 /**

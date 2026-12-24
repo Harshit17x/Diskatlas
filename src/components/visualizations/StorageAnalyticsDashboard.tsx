@@ -39,7 +39,7 @@ export const StorageAnalyticsDashboard: React.FC = () => {
         <PieChart className="w-8 h-8 text-muted mx-auto" />
         <h3 className="text-sm font-semibold text-primary">Nothing to show yet</h3>
         <p className="text-xs text-muted max-w-sm mx-auto">
-          Complete a filesystem scan session to compute storage breakdowns.
+          Scan your drive to see what fills it.
         </p>
       </Card>
     );
