@@ -716,6 +716,8 @@ export const StorageAnalysisView: React.FC = () => {
                 {categoryFilePage && (
                   <Badge variant="neutral" size="sm">
                     {formatNumber(categoryFilePage.totalCount)} files
+                    {categoryFilePage.smallFileCount > 0 &&
+                      ` + ${formatNumber(categoryFilePage.smallFileCount)} under 1 MB`}
                   </Badge>
                 )}
               </div>

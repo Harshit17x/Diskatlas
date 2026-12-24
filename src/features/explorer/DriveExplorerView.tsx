@@ -365,9 +365,6 @@ export const DriveExplorerView: React.FC = () => {
           ))}
         </div>
 
-        <span className="text-[11px] text-muted italic hidden sm:inline">
-          Database Aggregation • Zero Synthetic Data
-        </span>
       </div>
 
       {/* 4. Active Visualization / Table View */}
@@ -464,8 +461,14 @@ export const DriveExplorerView: React.FC = () => {
               </h2>
               {filePage && (
                 <Badge variant="neutral" size="sm">
-                  {formatNumber(filePage.totalCount)} records
+                  {formatNumber(filePage.totalCount)} files
                 </Badge>
+              )}
+              {filePage && filePage.smallFileCount > 0 && (
+                <span className="text-[11px] text-muted">
+                  + {formatNumber(filePage.smallFileCount)} under 1 MB (
+                  {formatBytes(filePage.smallFileBytes)} total)
+                </span>
               )}
               {currentRootPath && (
                 <div className="flex items-center gap-1 ml-1 bg-elevated border border-border rounded p-0.5 text-[11px]">
@@ -530,10 +533,14 @@ export const DriveExplorerView: React.FC = () => {
               <FolderTree className="w-7 h-7 text-muted mx-auto" />
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-primary">
-                  No direct files in {effectiveParentPath}
+                  {filePage?.smallFileCount
+                    ? `Only small files in ${effectiveParentPath}`
+                    : `No direct files in ${effectiveParentPath}`}
                 </h3>
                 <p className="text-xs text-muted max-w-md mx-auto">
-                  This folder contains subdirectories rather than top-level files. Switch to all indexed session files or drill down into a child folder.
+                  {filePage?.smallFileCount
+                    ? `${formatNumber(filePage.smallFileCount)} files under 1 MB, ${formatBytes(filePage.smallFileBytes)} in total. They are counted but not listed one by one.`
+                    : 'This folder contains subdirectories rather than top-level files. Switch to all indexed session files or drill down into a child folder.'}
                 </p>
               </div>
               <Button size="sm" variant="primary" onClick={() => setFileScope('all')}>

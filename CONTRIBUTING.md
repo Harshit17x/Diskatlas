@@ -51,7 +51,7 @@ npm run tauri dev
 - **Rust**:
   - Format code using `cargo fmt`.
   - Check for linter warnings with `cargo clippy`.
-  - Ensure all 25 unit and integration tests pass: `cargo test --manifest-path src-tauri/Cargo.toml`.
+  - Ensure all tests pass: `cargo test --manifest-path src-tauri/Cargo.toml`.
 - **TypeScript & React**:
   - Adhere to strict TypeScript typing; avoid using `any`.
   - Format code with Prettier and verify linting with `npm run lint`.

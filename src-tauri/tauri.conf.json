@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["app", "dmg", "nsis", "msi"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -40,6 +40,9 @@
     "shortDescription": "Premium Local-First Storage Intelligence Desktop App",
     "longDescription": "DiskAtlas is an ultra-fast, local-first disk intelligence desktop application engineered with Tauri 2, Rust, React 19, and SQLite. It provides deep filesystem analytics, developer storage profiling, duplicate discovery, and safe reversible cleanup without remote telemetry.",
     "copyright": "Copyright © 2026 Harshit Bisht. All rights reserved.",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

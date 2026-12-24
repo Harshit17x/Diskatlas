@@ -8,9 +8,8 @@ Local-First Storage Intelligence and Developer Storage Analyzer for macOS, Windo
 [![React 19](https://img.shields.io/badge/React-19.0-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)]()
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Local%20%2F%20Zero%20Telemetry-27AE82.svg)](docs/SECURITY_AUDIT.md)
-[![Build Status](https://img.shields.io/badge/Tests-25%2F25%20Passing-brightgreen.svg)]()
 
-[Overview](#overview) | [Key Features](#key-features) | [Comparison](#comparison) | [Architecture](#architecture) | [Downloads](#downloads) | [Building from Source](#building-from-source) | [Supported Ecosystems](#supported-developer-ecosystems) | [Security & Privacy](#security-and-privacy) | [Contributing](#contributing) | [License](#license)
+[Overview](#overview) | [Key Features](#key-features) | [Architecture](#architecture) | [Downloads](#downloads) | [Building from Source](#building-from-source) | [Supported Ecosystems](#supported-developer-ecosystems) | [Security & Privacy](#security-and-privacy) | [Contributing](#contributing) | [License](#license)
 
 ---
 
@@ -30,7 +29,7 @@ Existing storage utilities present substantial limitations:
 ## Key Features
 
 ### High-Throughput Universal Scanner
-- Multi-threaded traversal engine written in Rust, delivering throughput exceeding 50,000 files per second on modern NVMe and APFS drives.
+- Multi-threaded traversal engine written in Rust.
 - Native filesystem boundary awareness: on macOS APFS, automatically unifies container partitions to prevent duplicate counting between the sealed system volume (`/`) and the data volume (`/System/Volumes/Data`).
 - Cycle-proof traversal: detects and bypasses directory loops, Windows NTFS junctions (`IO_REPARSE_TAG_MOUNT_POINT`), and special operating system mount points (`/dev`, `/proc`, `/sys`).
 - Dynamic bottom-up directory aggregation: recursively accumulates child directory sizes so every folder reflects its accurate total storage weight.
@@ -68,24 +67,8 @@ Identifies software development artifacts across major toolchains and distinguis
 ### Local-First Architecture and Privacy
 - **Zero Remote Telemetry**: Contains no third-party tracking libraries, analytics SDKs, or background telemetry.
 - **100% Offline Operation**: Functions fully without internet access.
-- **Embedded SQLite Engine**: Stores all indexed metadata locally using SQLite with Write-Ahead Logging (WAL) and memory-mapped I/O, maintaining an operational memory footprint under 50 MB.
-
----
-
-## Comparison
-
-| Feature | DiskAtlas | WinDirStat | DaisyDisk | CleanMyMac | Baobab |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| License | MIT (Open Source) | GPL (Open Source) | Proprietary | Proprietary | GPL (Open Source) |
-| Platform Support | macOS, Windows, Linux | Windows only | macOS only | macOS only | Linux only |
-| Pricing | Free | Free | \$9.99 | \$39.95 / year | Free |
-| Developer Intelligence | Yes | No | No | Partial | No |
-| Engine Architecture | Multi-threaded Rust | Single-threaded C++ | Native Swift | Proprietary | C / GTK |
-| File Traversal Speed | >50,000 files/sec | ~5,000 files/sec | High | Moderate | Moderate |
-| APFS Container Unification | Yes | N/A | Yes | Partial | N/A |
-| Interactive Visualizations | Treemap & Sunburst | Treemap only | Sunburst only | Custom gauges | Treemap & Rings |
-| Reversible Cleanup | Recycle Bin / Trash | Permanent deletion | Permanent deletion | Custom script | Trash |
-| Telemetry | Zero (Strictly Local) | Zero | Unknown | Included | Zero |
+- **Compact Index**: Files of 1 MB and up are indexed individually; smaller files are counted per folder and category, so totals stay exact without a multi-gigabyte database.
+- **Embedded SQLite Engine**: Stores all indexed metadata locally using SQLite with Write-Ahead Logging (WAL) and memory-mapped I/O.
 
 ---
 
@@ -118,29 +101,7 @@ Identifies software development artifacts across major toolchains and distinguis
 
 ## Downloads
 
-Official release packages are published on the [GitHub Releases](https://github.com/Harshit17x/Diskatlas/releases) page.
-
-### Supported Platforms
-- **macOS**: 11.0 (Big Sur) and newer. Universal binary supports Apple Silicon (M1/M2/M3/M4) and Intel (x86_64). Available as `.dmg`.
-- **Windows**: Windows 10 and Windows 11 (64-bit and ARM64). Available as an NSIS standalone installer (`.exe`) and enterprise `.msi` package.
-- **Linux**: Major distributions including Ubuntu, Debian, Fedora, and Arch. Available as `.AppImage` and `.deb`.
-
-### Package Managers
-
-```bash
-# macOS (Homebrew Cask)
-brew install --cask diskatlas
-
-# Windows (Winget)
-winget install Harshit17x.DiskAtlas
-
-# Windows (Scoop)
-scoop bucket add extras
-scoop install diskatlas
-
-# Cargo (crates.io source build)
-cargo install diskatlas
-```
+There is no published release yet. Build from source with the steps below; a signed macOS download comes first, with Windows to follow.
 
 ---
 
@@ -179,7 +140,6 @@ cargo install diskatlas
 
 5. Compile a production release bundle for your platform:
    ```bash
-   npm run build
    npm run tauri build
    ```
    Production artifacts will be placed in `src-tauri/target/release/bundle/`.
@@ -208,7 +168,7 @@ DiskAtlas identifies project roots using marker files and classifies internal de
 DiskAtlas is engineered with a strict security boundary:
 - **Read-Only Scanner Handles**: All discovery routines open filesystem nodes with read-only metadata permissions. The scanner contains zero destructive primitives.
 - **Explicit Two-Step Deletion**: Destructive cleanup actions require selecting items individually, reviewing total size and path previews, and confirming intent.
-- **System Directory Guard**: Paths belonging to operating system kernels, bootloaders, drivers, or system frameworks are blocked from cleanup selection.
+- **Protected Folders**: Operating system paths, home folders, their standard subfolders, mounted volume roots and credential stores such as `.ssh` cannot be deleted.
 - **Isolated Network Boundary**: The binary initiates zero outbound network requests. All analytics and storage diagnostics are processed and stored locally.
 
 Refer to [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) for the complete security review and threat model assessment.

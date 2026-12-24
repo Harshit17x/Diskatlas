@@ -161,7 +161,7 @@ export const SettingsView: React.FC = () => {
               <div className="p-3 bg-elevated border border-border rounded space-y-1">
                 <span className="font-semibold text-primary block">Parallel Threads</span>
                 <p className="text-secondary text-[11px]">
-                  Configured to use Rayon thread pool with {systemInfo?.cpuCount || 'host'} cores.
+                  Uses 4 to 8 worker threads, based on this machine&apos;s {systemInfo?.cpuCount || 'available'} cores.
                 </p>
               </div>
 
@@ -252,7 +252,7 @@ export const SettingsView: React.FC = () => {
             </Button>
           </div>
           <p className="text-[11px] text-secondary">
-            Automatic scan retention keeps full per-file indexes only for the latest completed scan per drive while preserving all historical summaries &amp; snapshots, and reclaims freed pages via SQLite incremental auto-vacuum.
+            Files of 1 MB and up are indexed individually; smaller ones are counted per folder. Only the latest completed scan per drive keeps this detail, while preserving all historical summaries &amp; snapshots, and reclaims freed pages via SQLite incremental auto-vacuum.
           </p>
         </Card>
       )}

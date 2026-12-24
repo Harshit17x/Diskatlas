@@ -56,7 +56,7 @@ export const StatusBar: React.FC = () => {
               ? isPaused
                 ? 'Paused'
                 : `Scanning (${formatNumber(progress?.filesScanned ?? 0)} files)`
-              : 'Ready (Rayon / Tokio staged)'}
+              : 'Ready'}
           </span>
         </div>
       </div>
