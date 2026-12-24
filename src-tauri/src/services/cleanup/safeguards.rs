@@ -74,7 +74,87 @@ fn canonicalize_with_ancestor(path: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Folders that hold a user's data or credentials. The folders themselves may never be
+/// deleted, only individual items inside them.
+const PROTECTED_HOME_FOLDERS: &[&str] = &[
+    "desktop", "documents", "downloads", "library", "pictures", "movies", "videos", "music",
+    "public", "applications", "appdata", "onedrive", "dropbox", ".config", ".local",
+    "library/application support", "library/containers", "library/group containers",
+    "library/preferences", "library/mobile documents", "library/cloudstorage",
+    "appdata/local", "appdata/roaming", "appdata/locallow",
+];
+
+/// Credential stores: neither the folder nor anything inside it may be deleted.
+const PROTECTED_HOME_SECRETS: &[&str] = &[
+    ".ssh", ".gnupg", ".aws", ".kube", "library/keychains",
+    "library/application support/com.diskatlas.app",
+];
+
+/// Top-level containers whose contents may be cleaned but which must survive themselves.
+const PROTECTED_CONTAINERS: &[&str] = &[
+    "/library/application support", "/library/caches", "/opt/homebrew", "/private/tmp",
+    "/private/var/folders", "/private/var/tmp", "/private/var/log", "/users/shared",
+    "/var/log", "/var/tmp", "/var/lib", "/var/cache",
+];
+
+/// Protects home folders, their standard subfolders, mounted volumes and every top-level
+/// directory. These are matched exactly, so ordinary files deeper down stay cleanable.
+fn check_user_data_roots(path: &Path) -> Option<&'static str> {
+    let unified = path.to_string_lossy().replace('\\', "/").to_lowercase();
+    // Drop a drive letter so `C:/Users/x` and `/Users/x` share the same rules.
+    let (is_windows, rooted) = match unified.as_bytes() {
+        [drive, b':', ..] if drive.is_ascii_alphabetic() => (true, &unified[2..]),
+        _ => (false, unified.as_str()),
+    };
+    if !rooted.starts_with('/') {
+        return Some("Only absolute paths can be cleaned");
+    }
+    let parts: Vec<&str> = rooted.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+
+    if let ["users" | "home", _user, rest @ ..] = parts.as_slice() {
+        let inside = rest.join("/");
+        if inside.is_empty() {
+            return Some("User home folder cannot be deleted");
+        }
+        if PROTECTED_HOME_FOLDERS.contains(&inside.as_str()) {
+            return Some("Standard user folder cannot be deleted; select items inside it instead");
+        }
+        if PROTECTED_HOME_SECRETS
+            .iter()
+            .any(|s| inside == *s || inside.starts_with(&format!("{}/", s)))
+        {
+            return Some("Credentials, keys and DiskAtlas data are protected");
+        }
+    }
+
+    if is_windows {
+        let system_folder = matches!(
+            parts.as_slice(),
+            [] | ["users" | "windows" | "program files" | "program files (x86)" | "programdata"]
+        );
+        return system_folder.then_some("Top-level system folder cannot be deleted");
+    }
+
+    if parts.len() <= 1 {
+        return Some("Top-level system folder cannot be deleted");
+    }
+    if parts.len() == 2 && matches!(parts[0], "volumes" | "mnt") {
+        return Some("Mounted volume root cannot be deleted");
+    }
+    if matches!(parts.as_slice(), ["private", "etc", ..] | ["boot" | "lib" | "lib64" | "root", ..]) {
+        return Some("Protected operating system configuration");
+    }
+    let joined = format!("/{}", parts.join("/"));
+    PROTECTED_CONTAINERS
+        .contains(&joined.as_str())
+        .then_some("Shared system folder cannot be deleted; select items inside it instead")
+}
+
 fn check_path_against_rules(path: &Path) -> (bool, Option<&'static str>) {
+    if let Some(reason) = check_user_data_roots(path) {
+        return (true, Some(reason));
+    }
+
     let path_str = path.to_string_lossy();
     let lower = path_str.to_lowercase().replace('/', "\\");
 
@@ -290,6 +370,43 @@ mod tests {
         assert!(!is_system_critical_path(Path::new("C:\\Projects\\node_modules")).0);
         assert!(!is_system_critical_path(Path::new("/Users/user/Desktop/test_project/target")).0);
         assert!(!is_system_critical_path(Path::new("/tmp/synthetic_test_file.log")).0);
+    }
+
+    #[test]
+    fn test_user_data_and_top_level_folders_are_protected() {
+        for blocked in [
+            "/Users", "/Users/alex", "/Users/alex/", "/Users/alex/Documents", "/Users/alex/Desktop/",
+            "/Users/alex/Library", "/Users/alex/Library/Keychains/login.keychain-db",
+            "/Users/alex/.ssh", "/Users/alex/.ssh/id_ed25519", "/USERS/ALEX/DOCUMENTS",
+            "/Applications", "/Library", "/opt", "/opt/homebrew", "/private/etc/hosts",
+            "/Volumes/Backup", "/home/alex", "/var", "relative/path",
+            "C:\\Users", "C:\\Users\\Alex", "C:\\Users\\Alex\\Documents", "D:\\Users\\Alex\\.ssh\\id_rsa",
+            "C:\\Program Files", "D:\\",
+        ] {
+            assert!(validate_path_safety(blocked).is_err(), "{blocked} must be protected");
+        }
+        for allowed in [
+            "/Users/alex/Documents/old.zip", "/Users/alex/Library/Caches/com.example.app",
+            "/Users/alex/Library/Developer/Xcode/DerivedData", "/Users/alex/code/app/node_modules",
+            "/Users/alex/.npm/_cacache", "/Applications/Example.app", "/Volumes/Backup/old.iso",
+            "C:\\Users\\Alex\\Downloads\\setup.exe", "C:\\Projects\\app\\target",
+        ] {
+            assert_eq!(validate_path_safety(allowed).err(), None, "{allowed} must stay cleanable");
+        }
+    }
+
+    #[test]
+    fn test_symlink_to_home_folder_is_protected() {
+        #[cfg(unix)]
+        {
+            let dir = std::env::temp_dir().join(format!("diskatlas_guard_{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let link = dir.join("innocent");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink("/Library", &link).unwrap();
+            assert!(validate_path_safety(&link.to_string_lossy()).is_err());
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
     }
 
     #[test]
