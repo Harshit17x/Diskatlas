@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use rusqlite::{params, Connection};
 use tracing::info;
 
@@ -70,7 +71,8 @@ impl VisualizationService {
             .unwrap_or(&root_path)
             .to_string();
 
-        let children = Self::build_children(conn, &sid, &root_path, 1, max_depth, threshold)?;
+        let folder_types = Self::load_folder_types(conn, &sid, &root_path, max_depth)?;
+        let children = Self::build_children(conn, &sid, &root_path, 1, max_depth, threshold, &folder_types)?;
 
         Ok(HierarchicalNode {
             name: root_name,
@@ -85,6 +87,61 @@ impl VisualizationService {
         })
     }
 
+    /// The file type that fills at least half of each visible folder, or "mixed" when none does.
+    /// Only individually indexed files count; folders without any are left out.
+    fn load_folder_types(
+        conn: &Connection,
+        session_id: &str,
+        root_path: &str,
+        max_depth: u32,
+    ) -> Result<HashMap<String, String>> {
+        let is_sep = |c: char| c == '/' || c == '\\';
+        let root = root_path.trim_end_matches(is_sep);
+        // Everything below the root sorts between "root/" and "root0" ("root\" and "root]").
+        let (from, to) = if root_path.contains('\\') {
+            (format!("{root}\\"), format!("{root}]"))
+        } else {
+            (format!("{root}/"), format!("{root}0"))
+        };
+        let mut stmt = conn.prepare(
+            "SELECT parent_path, COALESCE(category, 'unknown'), SUM(size_bytes)
+             FROM files
+             WHERE session_id = ?1 AND parent_path >= ?2 AND parent_path < ?3
+             GROUP BY 1, 2",
+        )?;
+        let rows = stmt.query_map(params![session_id, from, to], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?))
+        })?;
+
+        let mut sizes: HashMap<String, HashMap<String, i64>> = HashMap::new();
+        for row in rows {
+            let (folder, category, bytes) = row?;
+            // Count the bytes for the folder itself and each folder above it, up to the root.
+            let ends = folder
+                .char_indices()
+                .filter(|&(i, c)| i > root.len() && is_sep(c))
+                .map(|(i, _)| i)
+                .chain(std::iter::once(folder.len()))
+                .take(max_depth as usize);
+            for end in ends {
+                let folder_sizes = sizes.entry(folder[..end].to_string()).or_default();
+                *folder_sizes.entry(category.clone()).or_default() += bytes;
+            }
+        }
+
+        Ok(sizes
+            .into_iter()
+            .map(|(folder, by_type)| {
+                let total: i64 = by_type.values().sum();
+                let main = by_type
+                    .into_iter()
+                    .find(|(_, bytes)| *bytes * 2 > total)
+                    .map_or_else(|| "mixed".to_string(), |(category, _)| category);
+                (folder, main)
+            })
+            .collect())
+    }
+
     /// Recursively queries direct subdirectories and significant direct files up to max_depth
     fn build_children(
         conn: &Connection,
@@ -93,6 +150,7 @@ impl VisualizationService {
         current_depth: u32,
         max_depth: u32,
         threshold: i64,
+        folder_types: &HashMap<String, String>,
     ) -> Result<Vec<HierarchicalNode>> {
         if current_depth > max_depth {
             return Ok(Vec::new());
@@ -128,13 +186,18 @@ impl VisualizationService {
             represented_dir_files += file_count;
 
             let sub_children = if current_depth < max_depth {
-                let sub = Self::build_children(conn, session_id, &path, current_depth + 1, max_depth, threshold)?;
+                let sub = Self::build_children(
+                    conn, session_id, &path, current_depth + 1, max_depth, threshold, folder_types,
+                )?;
                 if sub.is_empty() { None } else { Some(sub) }
             } else {
                 None
             };
 
-            let category = Self::infer_dir_category(&name, &path);
+            let category = folder_types
+                .get(&path)
+                .cloned()
+                .unwrap_or_else(|| Self::infer_dir_category(&name, &path));
 
             child_nodes.push(HierarchicalNode {
                 name,
@@ -548,6 +611,34 @@ mod tests {
         .unwrap();
 
         conn
+    }
+
+    #[test]
+    fn folders_take_the_type_that_fills_most_of_them() {
+        let conn = setup_test_db();
+        for (folder, category, bytes) in [
+            ("/home/games/a", "gaming", 80),
+            ("/home/games", "images", 20),
+            ("/home/both", "images", 50),
+            ("/home/both", "videos", 50),
+            ("/homework", "audio", 90),
+        ] {
+            conn.execute(
+                "INSERT INTO files (session_id, path, name, parent_path, size_bytes, category)
+                 VALUES ('sess-vis-1', ?1 || '/' || ?2, ?2, ?1, ?3, ?2)",
+                params![folder, category, bytes],
+            )
+            .unwrap();
+        }
+
+        let types = VisualizationService::load_folder_types(&conn, "sess-vis-1", "/home", 1).unwrap();
+        assert_eq!(types.get("/home/games").map(String::as_str), Some("gaming"));
+        assert_eq!(types.get("/home/both").map(String::as_str), Some("mixed"));
+        assert_eq!(types.len(), 2, "only folders below the root, down to the requested depth");
+
+        let types = VisualizationService::load_folder_types(&conn, "sess-vis-1", "/", 2).unwrap();
+        assert_eq!(types.get("/homework").map(String::as_str), Some("audio"));
+        assert_eq!(types.get("/home").map(String::as_str), Some("mixed"));
     }
 
     #[test]
