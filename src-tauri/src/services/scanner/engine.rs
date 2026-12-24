@@ -1141,25 +1141,6 @@ impl ScanEngine {
             error_count,
         )?;
 
-        emit_stage("Finalizing index retention & SQLite storage...");
-        // Prune superseded raw file/directory rows from prior scans of this drive
-        // (preserving lightweight scan_sessions, category_summaries, and storage_snapshots)
-        // and reclaim freed SQLite pages + truncate the WAL file.
-        match db_pool.prune_superseded_scans_and_reclaim(Some(&options.drive_id), false, false) {
-            Ok((pruned, reclaimed)) => {
-                if pruned > 0 || reclaimed > 0 {
-                    info!(
-                        "Post-scan retention pruned {} superseded session tree(s) on '{}' and reclaimed {} bytes",
-                        pruned, options.drive_id, reclaimed
-                    );
-                }
-            }
-            Err(err) => {
-                warn!("Post-scan retention/reclaim failed: {}", err);
-                let _ = db_pool.checkpoint_wal();
-            }
-        }
-
         let final_summary = ScanSummary {
             session_id: options.session_id.clone(),
             drive_id: options.drive_id,
@@ -1192,6 +1173,25 @@ impl ScanEngine {
             "Scan session '{}' finished with status {:?}. Files: {}, Dirs: {}, Size: {}, Errors: {}",
             options.session_id, final_status, files_scanned, dirs_scanned, bytes_scanned, error_count
         );
+
+        // Results are already on screen, so nobody waits for this. If the app quits first, the
+        // startup pass finishes it. Prune superseded raw file/directory rows from prior scans of this drive
+        // (preserving lightweight scan_sessions, category_summaries, and storage_snapshots)
+        // and reclaim freed SQLite pages + truncate the WAL file.
+        match db_pool.prune_superseded_scans_and_reclaim(Some(&final_summary.drive_id), false, false) {
+            Ok((pruned, reclaimed)) => {
+                if pruned > 0 || reclaimed > 0 {
+                    info!(
+                        "Post-scan retention pruned {} superseded session tree(s) on '{}' and reclaimed {} bytes",
+                        pruned, final_summary.drive_id, reclaimed
+                    );
+                }
+            }
+            Err(err) => {
+                warn!("Post-scan retention/reclaim failed: {}", err);
+                let _ = db_pool.checkpoint_wal();
+            }
+        }
 
         Ok(final_summary)
     }

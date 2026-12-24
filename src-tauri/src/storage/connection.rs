@@ -780,7 +780,7 @@ impl DbPool {
                 if auto_vac == 2 {
                     if freelist > 0 {
                         // Reclaim ~16 MB per lock slice so live scans or UI commands are never stalled.
-                        conn.execute_batch("PRAGMA incremental_vacuum(4096);")?;
+                        Self::release_free_pages(&conn, 4096)?;
                         let remaining: i64 =
                             conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap_or(0);
                         if remaining > 0 {
@@ -822,6 +822,15 @@ impl DbPool {
         let (curr_db, curr_wal) = self.file_sizes();
         let after_total = curr_db + curr_wal;
         Ok(before_total.saturating_sub(after_total))
+    }
+
+    /// Returns up to `max_pages` unused pages to the operating system. SQLite frees one page per
+    /// step of this statement, so it must be run to the end: `execute_batch` steps only once.
+    fn release_free_pages(conn: &Connection, max_pages: u32) -> Result<()> {
+        let mut stmt = conn.prepare(&format!("PRAGMA incremental_vacuum({max_pages});"))?;
+        let mut rows = stmt.query([])?;
+        while rows.next()?.is_some() {}
+        Ok(())
     }
 
     fn has_vacuum_disk_headroom(db_path: &Path, required_live_bytes: u64) -> bool {
@@ -984,6 +993,30 @@ mod tests {
             [],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn test_release_free_pages_frees_the_whole_batch() {
+        let dir = TempTestDir::new("diskatlas_release_pages");
+        let pool = DbPool::new(&dir.0.join("pages.db")).unwrap();
+        let conn = pool.lock_conn();
+        let free_pages = || -> i64 {
+            conn.query_row("PRAGMA freelist_count;", [], |r| r.get(0)).unwrap()
+        };
+        conn.execute_batch(
+            "CREATE TABLE t (b BLOB);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+             INSERT INTO t SELECT zeroblob(4000) FROM n;
+             DELETE FROM t;",
+        )
+        .unwrap();
+
+        let before = free_pages();
+        assert!(before > 300, "expected free pages after the delete, got {before}");
+        DbPool::release_free_pages(&conn, 100).unwrap();
+        assert_eq!(free_pages(), before - 100);
+        DbPool::release_free_pages(&conn, 4096).unwrap();
+        assert_eq!(free_pages(), 0);
     }
 
     #[test]
