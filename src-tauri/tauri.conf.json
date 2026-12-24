@@ -44,7 +44,8 @@
     "longDescription": "DiskAtlas shows what is using the space on your drives, finds build output, caches and duplicates, and moves what you choose to the Trash. Everything stays on your computer.",
     "copyright": "Copyright © 2026 Harshit Bisht. MIT licence.",
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
     },
     "windows": {
       "nsis": {
