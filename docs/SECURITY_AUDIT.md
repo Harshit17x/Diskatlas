@@ -1,4 +1,4 @@
-# DiskAtlas: Security Architecture & Audit Report
+# DiskAtlas security notes
 
 **Audit Date:** November 2026  
 **Target:** DiskAtlas Production Release v1.0.0  
@@ -68,12 +68,12 @@ Files detected within known cloud synchronization roots (Microsoft OneDrive, Goo
 
 ---
 
-## 5. Audit Trail & Cryptographic Accountability
+## 5. Cleanup Log
 
 Every cleanup action is permanently recorded in the SQLite database table `cleanup_audit_events`:
 - **Fields Logged**: `id`, `batch_id`, `session_id`, `path`, `name`, `size_bytes`, `category`, `risk_level`, `cleanup_method`, `status`, `is_reversible`, `error_message`, `created_at`.
 - **Statuses Tracked**: `success`, `blocked_security`, `permission_denied`, `in_use`, `not_found`, `failed`.
-- **User Visibility**: Inspectable at any time in the "Cleanup Audit History" tab.
+- **User Visibility**: Inspectable at any time in the "Removed items" tab of the Cleanup Center.
 
 ---
 

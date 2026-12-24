@@ -42,6 +42,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 # 5. Launch DiskAtlas in development mode with hot reload
 npm run tauri dev
+
+# Interface only, in a browser, with made-up data (no Rust needed)
+npm run dev
 ```
 
 ---
@@ -54,7 +57,7 @@ npm run tauri dev
   - Ensure all tests pass: `cargo test --manifest-path src-tauri/Cargo.toml`.
 - **TypeScript & React**:
   - Adhere to strict TypeScript typing; avoid using `any`.
-  - Format code with Prettier and verify linting with `npm run lint`.
+  - Check types with `npm run lint`.
 - **Safety**:
   - Destructive filesystem operations must never execute automatically.
   - Deletions must support reversible trash or Recycle Bin routing by default.
