@@ -448,10 +448,10 @@ impl DbPool {
                 // Aggregate via concurrent WAL reader so the main write connection stays unblocked.
                 let rows: Vec<(String, i64, i64)> = self.with_read_conn(|conn| {
                     let mut stmt = conn.prepare(
-                        "SELECT COALESCE(NULLIF(category, ''), 'unknown'), COUNT(*), COALESCE(SUM(size_bytes), 0)
-                         FROM files
+                        "SELECT category, SUM(file_count), SUM(total_bytes)
+                         FROM file_rollup
                          WHERE session_id = ?1
-                         GROUP BY COALESCE(NULLIF(category, ''), 'unknown')",
+                         GROUP BY category",
                     )?;
                     let mapped = stmt.query_map([&sid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
                     Ok(mapped.filter_map(|r| r.ok()).collect())
@@ -718,6 +718,7 @@ impl DbPool {
         let mut conn = self.lock_conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM scan_errors WHERE session_id = ?1", [session_id])?;
+        tx.execute("DELETE FROM small_file_extensions WHERE session_id = ?1", [session_id])?;
         tx.execute("DELETE FROM classification_summaries WHERE session_id = ?1", [session_id])?;
         tx.execute("DELETE FROM developer_projects WHERE session_id = ?1", [session_id])?;
         tx.execute(
@@ -995,7 +996,7 @@ mod tests {
         {
             let mut conn = pool.lock_conn();
             let version = Migrator::run(&mut conn).unwrap();
-            assert_eq!(version, 12);
+            assert_eq!(version, 13);
         }
 
         pool.run_startup_maintenance().unwrap();
@@ -1074,7 +1075,7 @@ mod tests {
         let pool = DbPool::new(&db_path).unwrap();
         {
             let mut conn = pool.lock_conn();
-            assert_eq!(Migrator::run(&mut conn).unwrap(), 12);
+            assert_eq!(Migrator::run(&mut conn).unwrap(), 13);
             DbPool::ensure_directories_unique_index(&conn).unwrap();
 
             conn.execute(
@@ -1112,7 +1113,7 @@ mod tests {
             let mut conn = pool.lock_conn();
             let auto_vac: i64 = conn.query_row("PRAGMA auto_vacuum;", [], |r| r.get(0)).unwrap();
             assert_eq!(auto_vac, 2, "New DBs should default to INCREMENTAL auto_vacuum");
-            assert_eq!(Migrator::run(&mut conn).unwrap(), 12);
+            assert_eq!(Migrator::run(&mut conn).unwrap(), 13);
 
             conn.execute(
                 "INSERT INTO drives (id, label, mount_point, filesystem, total_bytes, available_bytes)

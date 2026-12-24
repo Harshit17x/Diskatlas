@@ -69,6 +69,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0012_compact_indexes_and_retention",
         sql: include_str!("../../migrations/0012_compact_indexes_and_retention.sql"),
     },
+    Migration {
+        version: 13,
+        name: "0013_group_small_files",
+        sql: include_str!("../../migrations/0013_group_small_files.sql"),
+    },
 ];
 
 pub struct Migrator;
@@ -111,7 +116,7 @@ impl Migrator {
                 );
 
                 let tx = conn.transaction()?;
-                if is_large_existing_db && migration.version >= 9 {
+                if is_large_existing_db && (9..=12).contains(&migration.version) {
                     Self::apply_lightweight_large_db_migration(&tx, migration.version)?;
                 } else {
                     tx.execute_batch(migration.sql).map_err(|e| {
@@ -223,7 +228,7 @@ mod tests {
     fn test_migrations_apply_cleanly_on_empty_db() {
         let mut conn = Connection::open_in_memory().unwrap();
         let version = Migrator::run(&mut conn).unwrap();
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
 
         // Verify tables were created
         let tables_count: i64 = conn
@@ -288,7 +293,7 @@ mod tests {
         .unwrap();
 
         let version = Migrator::run(&mut conn).unwrap();
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
 
         let flag = |k: &str| -> String {
             conn.query_row("SELECT value FROM app_settings WHERE key = ?1", [k], |r| r.get(0))

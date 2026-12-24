@@ -56,12 +56,15 @@ mod tests {
         // 2.2 Hidden files
         let hidden_file = root.join(".hidden_config");
         let mut f2 = File::create(&hidden_file).unwrap();
-        f2.write_all(b"secret=true").unwrap();
+        f2.write_all(&vec![b's'; 1024 * 1024]).unwrap();
 
         // 2.3 Unknown extension
         let custom_ext_file = root.join("artifact.datx9");
         let mut f3 = File::create(&custom_ext_file).unwrap();
-        f3.write_all(b"binary payload").unwrap();
+        f3.write_all(&vec![0x5A; 1024 * 1024]).unwrap();
+
+        // Small, but always listed because it marks a project root
+        File::create(root.join("package.json")).unwrap().write_all(b"{}").unwrap();
 
         // 2.4 Duplicate content files
         let dup1 = root.join("dup1.bin");
@@ -125,8 +128,34 @@ mod tests {
             .get_files(Some(&session_id), 1, 10, None, Some("size".into()), Some(true), &db_pool)
             .unwrap();
 
-        assert_eq!(page.total_count, summary.total_files);
-        assert!(!page.items.is_empty());
+        // Listed plus grouped files must account for every file and byte exactly.
+        let listed_bytes: u64 = page.items.iter().map(|i| i.size_bytes).sum();
+        assert_eq!(page.total_count, 3, "two 1 MiB files and the project marker are listed");
+        assert_eq!(page.total_count + page.small_file_count, summary.total_files);
+        assert_eq!(listed_bytes + page.small_file_bytes, summary.total_bytes);
+        assert!(page.items.iter().any(|i| i.name == "package.json"));
+
+        let expected = (summary.total_files as i64, summary.total_bytes as i64);
+        for (source, sql) in [
+            ("rollup view", "SELECT SUM(file_count), SUM(total_bytes) FROM file_rollup WHERE session_id = ?1"),
+            ("categories", "SELECT SUM(file_count), SUM(total_bytes) FROM category_summaries WHERE session_id = ?1"),
+            ("classifications", "SELECT SUM(file_count), SUM(total_bytes) FROM classification_summaries WHERE session_id = ?1"),
+            ("root folder", "SELECT file_count, total_size_bytes FROM directories WHERE session_id = ?1 AND parent_path IS NULL"),
+            ("project", "SELECT SUM(file_count), SUM(total_bytes) FROM developer_projects WHERE session_id = ?1"),
+        ] {
+            let actual: (i64, i64) = db_pool
+                .lock_conn()
+                .query_row(sql, [&session_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            assert_eq!(actual, expected, "{source} totals must match the scan");
+        }
+        let analytics = db_pool
+            .with_read_conn(|c| {
+                crate::services::visualization::VisualizationService::get_storage_analytics(c, Some(&session_id))
+            })
+            .unwrap();
+        let ext_bytes: i64 = analytics.extension_distribution.iter().map(|e| e.total_bytes).sum();
+        assert_eq!(ext_bytes, expected.1, "extension totals must match the scan");
 
         // Verify hidden file attribute was captured
         let hidden_found = page.items.iter().any(|item| item.is_hidden && item.name == ".hidden_config");
@@ -285,6 +314,7 @@ mod tests {
                 modified_at: None,
                 is_hidden: false,
                 is_system: false,
+                small_files: Vec::new(),
             },
         );
         dir_map.insert(
@@ -300,6 +330,7 @@ mod tests {
                 modified_at: None,
                 is_hidden: false,
                 is_system: false,
+                small_files: Vec::new(),
             },
         );
         dir_map.insert(
@@ -315,6 +346,7 @@ mod tests {
                 modified_at: None,
                 is_hidden: false,
                 is_system: false,
+                small_files: Vec::new(),
             },
         );
 
@@ -460,7 +492,7 @@ mod tests {
         let page = manager
             .get_files(Some(&session_id), 1, 10, None, Some("size".into()), Some(true), &db_pool)
             .unwrap();
-        assert_eq!(page.total_count, summary.total_files);
+        assert_eq!(page.total_count + page.small_file_count, summary.total_files);
 
         let _ = fs::remove_dir_all(&temp_base);
     }
@@ -474,8 +506,8 @@ mod tests {
         let temp_base = std::env::temp_dir().join(format!("diskatlas_repeat_{}", test_run_id));
         let root = temp_base.join("tree");
         fs::create_dir_all(root.join("sub")).unwrap();
-        File::create(root.join("one.txt")).unwrap().write_all(b"11111").unwrap();
-        File::create(root.join("sub/two.log")).unwrap().write_all(b"22222").unwrap();
+        File::create(root.join("one.txt")).unwrap().write_all(&vec![b'1'; 1024 * 1024]).unwrap();
+        File::create(root.join("sub/two.log")).unwrap().write_all(&vec![b'2'; 1024 * 1024]).unwrap();
 
         let db_path = temp_base.join("repeat.db");
         let db_pool = DbPool::new(&db_path).unwrap();

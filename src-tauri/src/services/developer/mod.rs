@@ -65,6 +65,16 @@ fn contains_subpath_ci(path: &str, part1: &str, part2: &str) -> bool {
     false
 }
 
+/// Files that identify a project root. The scanner always lists these, whatever their size.
+const PROJECT_MARKERS: &[&str] = &[
+    "package.json", "Cargo.toml", "pyproject.toml", "setup.py", "pom.xml", "build.gradle",
+    "build.gradle.kts", "CMakeLists.txt", ".git",
+];
+
+pub fn is_project_marker(name: &str, parent_path: &str) -> bool {
+    PROJECT_MARKERS.contains(&name) && !is_inside_dependency_or_cache_tree(parent_path)
+}
+
 /// Returns true when a project marker resides inside vendored dependencies, tool caches,
 /// or build output folders (e.g. `node_modules/react/package.json`), which must roll up
 /// to their enclosing project rather than creating thousands of spurious sub-projects.
@@ -152,16 +162,13 @@ impl DeveloperService {
         let project_roots = db_pool.with_read_conn(|conn| {
             let mut roots: HashMap<String, Vec<String>> = HashMap::new();
 
-            let mut marker_stmt = conn.prepare(
+            let mut marker_stmt = conn.prepare(&format!(
                 "SELECT DISTINCT parent_path, name
                  FROM files
-                 WHERE session_id = ?1
-                   AND name IN (
-                     'package.json', 'Cargo.toml', 'pyproject.toml', 'setup.py', 'pom.xml',
-                     'build.gradle', 'build.gradle.kts', 'CMakeLists.txt', '.git'
-                   )
+                 WHERE session_id = ?1 AND name IN ('{}')
                  ORDER BY LENGTH(parent_path) ASC;",
-            )?;
+                PROJECT_MARKERS.join("', '")
+            ))?;
 
             let marker_rows = marker_stmt.query_map([&sid], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
@@ -227,9 +234,11 @@ impl DeveloperService {
             db_pool.with_read_conn(|conn| {
                 let mut aggs: HashMap<String, ProjectAgg> = HashMap::new();
                 let mut file_stmt = conn.prepare(
-                    "SELECT path, size_bytes, modified_at
-                     FROM files
-                     WHERE session_id = ?1;",
+                    "SELECT path, size_bytes, modified_at, 1
+                     FROM files WHERE session_id = ?1
+                     UNION ALL
+                     SELECT path, small_file_bytes, modified_at, small_file_count
+                     FROM directories WHERE session_id = ?1 AND small_file_count > 0;",
                 )?;
 
                 let mut rows = file_stmt.query(params![&sid])?;
@@ -239,6 +248,7 @@ impl DeveloperService {
                     let fpath: String = row.get(0)?;
                     let fsize: i64 = row.get(1)?;
                     let fmod: Option<i64> = row.get(2)?;
+                    let fcount: i64 = row.get(3)?;
 
                     ancestor.clear();
                     ancestor.push_str(&fpath);
@@ -277,7 +287,7 @@ impl DeveloperService {
                     let fsize = fsize.max(0) as u64;
                     let agg = aggs.entry(owner).or_default();
                     agg.total_bytes += fsize;
-                    agg.file_count += 1;
+                    agg.file_count += fcount.max(0) as u64;
                     if let Some(m) = fmod {
                         agg.max_modified = Some(agg.max_modified.map_or(m, |curr| curr.max(m)));
                     }

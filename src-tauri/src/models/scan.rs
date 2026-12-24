@@ -83,6 +83,9 @@ pub struct ScanFileItem {
 #[serde(rename_all = "camelCase")]
 pub struct ScanFilePage {
     pub items: Vec<ScanFileItem>,
+    /// Files too small to be listed individually, summarised for the same scope as `items`.
+    pub small_file_count: u64,
+    pub small_file_bytes: u64,
     pub total_count: u64,
     pub page: u32,
     pub page_size: u32,

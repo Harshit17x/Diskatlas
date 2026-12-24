@@ -11,7 +11,11 @@ use tracing::{debug, info, warn};
 use crate::error::Result;
 use crate::models::scan::{ScanProgress, ScanStatus, ScanSummary};
 use crate::services::scanner::fast_walker::{effective_file_size, metadata_timestamps};
-use crate::services::scanner::models::{RawDirItem, RawErrorItem, RawFileItem, ScanOptions};
+use crate::services::classifier::ClassifierService;
+use crate::services::developer::is_project_marker;
+use crate::services::scanner::models::{
+    RawDirItem, RawErrorItem, RawFileItem, ScanOptions, SmallFileGroup, LISTED_FILE_MIN_BYTES,
+};
 use crate::storage::DbPool;
 
 // State codes for atomic scan status
@@ -44,6 +48,12 @@ struct WriteBatchMsg {
     files: Vec<RawFileItem>,
     errors: Vec<RawErrorItem>,
 }
+
+/// File count and bytes per extension for files too small to be listed individually.
+type ExtensionTotals = HashMap<String, (u64, u64)>;
+
+/// Only the largest extensions are kept; random suffixes would otherwise add thousands of rows.
+const MAX_STORED_EXTENSIONS: usize = 200;
 
 pub struct ScanEngine;
 
@@ -431,6 +441,8 @@ impl ScanEngine {
             })
             .unwrap_or(false);
 
+        let overrides = ClassifierService::get_overrides(&db_pool).unwrap_or_default();
+        let mut small_extensions = ExtensionTotals::new();
         let mut dir_map: HashMap<String, RawDirItem> = HashMap::new();
         let mut writer_error: Option<crate::error::AppError> = None;
 
@@ -506,8 +518,10 @@ impl ScanEngine {
                 let errors_atom = &errors_atom;
                 let next_emit_ms = &next_emit_ms;
                 let progress_sync = &progress_sync;
+                let overrides = &overrides;
 
-                worker_handles.push(scope.spawn(move || -> HashMap<String, RawDirItem> {
+                worker_handles.push(scope.spawn(move || -> (HashMap<String, RawDirItem>, ExtensionTotals) {
+                    let mut local_extensions = ExtensionTotals::new();
                     let mut local_dir_map: HashMap<String, RawDirItem> = HashMap::new();
                     let mut local_files: Vec<RawFileItem> = Vec::with_capacity(batch_limit);
                     let mut local_errors: Vec<RawErrorItem> = Vec::with_capacity(64);
@@ -662,6 +676,7 @@ impl ScanEngine {
 
                         let mut dir_file_count: u64 = 0;
                         let mut dir_total_bytes: u64 = 0;
+                        let mut dir_small_files: Vec<SmallFileGroup> = Vec::new();
                         let mut dir_subdirs: u64 = 0;
                         let mut pending_children: Vec<DirTask> = Vec::new();
                         let mut entry_idx: usize = 0;
@@ -805,13 +820,26 @@ impl ScanEngine {
                                     );
                                 }
 
-                                let class_res = crate::services::classifier::rules::RuleMatcher::classify(
+                                let class_res = ClassifierService::classify_file(
                                     &path_str,
                                     &entry_name,
                                     extension.as_deref(),
                                     is_hidden,
                                     is_system,
+                                    overrides,
                                 );
+
+                                if size < LISTED_FILE_MIN_BYTES
+                                    && !is_project_marker(&entry_name, &parent_str_owned)
+                                {
+                                    let totals = local_extensions
+                                        .entry(extension.unwrap_or_default())
+                                        .or_default();
+                                    totals.0 += 1;
+                                    totals.1 += size;
+                                    SmallFileGroup::add(&mut dir_small_files, class_res, size);
+                                    continue;
+                                }
 
                                 local_files.push(RawFileItem {
                                     path: path_str,
@@ -878,6 +906,7 @@ impl ScanEngine {
                                 modified_at: dir_modified,
                                 is_hidden: is_dir_hidden,
                                 is_system: false,
+                                small_files: dir_small_files,
                             },
                         );
 
@@ -913,7 +942,7 @@ impl ScanEngine {
                         );
                     }
 
-                    local_dir_map
+                    (local_dir_map, local_extensions)
                 }));
             }
 
@@ -921,8 +950,13 @@ impl ScanEngine {
             drop(batch_tx);
 
             for handle in worker_handles {
-                if let Ok(local_map) = handle.join() {
+                if let Ok((local_map, local_extensions)) = handle.join() {
                     dir_map.extend(local_map);
+                    for (ext, (count, bytes)) in local_extensions {
+                        let totals = small_extensions.entry(ext).or_default();
+                        totals.0 += count;
+                        totals.1 += bytes;
+                    }
                 }
             }
 
@@ -986,6 +1020,8 @@ impl ScanEngine {
         };
 
         Self::mark_session_registered(&db_pool, &options, &mut session_registered)?;
+
+        Self::store_small_extensions(&db_pool, &options.session_id, small_extensions)?;
 
         emit_stage("Rolling up directory tree sizes across folders...");
         // Perform bottom-up directory rollup so parent directories reflect true recursive size
@@ -1160,6 +1196,30 @@ impl ScanEngine {
         Ok(final_summary)
     }
 
+    fn store_small_extensions(
+        db_pool: &DbPool,
+        session_id: &str,
+        totals: ExtensionTotals,
+    ) -> Result<()> {
+        let mut rows: Vec<_> = totals.into_iter().collect();
+        rows.sort_unstable_by_key(|(_, (_, bytes))| std::cmp::Reverse(*bytes));
+        rows.truncate(MAX_STORED_EXTENSIONS);
+
+        let mut conn = db_pool.lock_conn();
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT OR REPLACE INTO small_file_extensions (session_id, extension, file_count, total_bytes)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for (ext, (count, bytes)) in rows {
+                stmt.execute((session_id, ext, count as i64, bytes as i64))?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     fn send_batch_cancellable(
         tx: &SyncSender<WriteBatchMsg>,
         mut msg: WriteBatchMsg,
@@ -1260,15 +1320,19 @@ impl ScanEngine {
             let mut stmt = tx.prepare_cached(
                 "INSERT INTO directories (
                     session_id, path, name, parent_path, file_count, dir_count,
-                    total_size_bytes, created_at, modified_at, is_hidden, is_system
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                    total_size_bytes, created_at, modified_at, is_hidden, is_system,
+                    small_file_count, small_file_bytes, small_files
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
                 ON CONFLICT(session_id, path) DO UPDATE SET
                     parent_path = excluded.parent_path,
                     file_count = excluded.file_count,
                     dir_count = excluded.dir_count,
                     total_size_bytes = excluded.total_size_bytes,
                     created_at = excluded.created_at,
-                    modified_at = excluded.modified_at"
+                    modified_at = excluded.modified_at,
+                    small_file_count = excluded.small_file_count,
+                    small_file_bytes = excluded.small_file_bytes,
+                    small_files = excluded.small_files"
             )?;
 
             for d in dir_batch.drain(..) {
@@ -1284,6 +1348,9 @@ impl ScanEngine {
                     d.modified_at,
                     d.is_hidden as i32,
                     d.is_system as i32,
+                    d.small_files.iter().map(|g| g.file_count as i64).sum::<i64>(),
+                    d.small_files.iter().map(|g| g.total_bytes as i64).sum::<i64>(),
+                    SmallFileGroup::to_json(&d.small_files),
                 ))?;
             }
         }
@@ -1340,12 +1407,12 @@ impl ScanEngine {
                 "INSERT INTO category_summaries (session_id, category, file_count, total_bytes)
                  SELECT
                      session_id,
-                     COALESCE(NULLIF(category, ''), 'unknown') AS cat,
-                     COUNT(*) as file_count,
-                     COALESCE(SUM(size_bytes), 0) as total_bytes
-                 FROM files
-                 WHERE session_id = ?1
-                 GROUP BY session_id, COALESCE(NULLIF(category, ''), 'unknown');",
+                     r.category,
+                     SUM(r.file_count),
+                     SUM(r.total_bytes)
+                 FROM file_rollup r
+                 WHERE r.session_id = ?1
+                 GROUP BY r.session_id, r.category;",
                 [session_id],
             ) {
                 warn!("Failed aggregating category_summaries for '{}': {}", session_id, err);
@@ -1472,7 +1539,7 @@ impl ScanEngine {
                             created_at,
                             modified_at,
                             is_hidden,
-                            is_system: false,
+                            ..Default::default()
                         },
                     );
                     synthesized.insert(p_str.clone());

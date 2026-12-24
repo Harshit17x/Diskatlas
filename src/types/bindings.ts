@@ -127,6 +127,9 @@ export interface ScanFileItem {
 
 export interface ScanFilePage {
   items: ScanFileItem[];
+  /** Files under 1 MB in the same scope, counted but not listed individually. */
+  smallFileCount: number;
+  smallFileBytes: number;
   totalCount: number;
   page: number;
   pageSize: number;

@@ -194,9 +194,14 @@ impl VisualizationService {
         )?;
 
         let (all_file_bytes, all_file_count): (i64, i64) = conn.query_row(
-            "SELECT COALESCE(SUM(size_bytes), 0), COUNT(*)
-             FROM files
-             WHERE session_id = ?1 AND parent_path = ?2",
+            "SELECT COALESCE(SUM(total_bytes), 0), COALESCE(SUM(file_count), 0)
+             FROM (
+                 SELECT size_bytes AS total_bytes, 1 AS file_count
+                 FROM files WHERE session_id = ?1 AND parent_path = ?2
+                 UNION ALL
+                 SELECT small_file_bytes, small_file_count
+                 FROM directories WHERE session_id = ?1 AND path = ?2
+             )",
             params![session_id, parent_path],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
@@ -300,11 +305,11 @@ impl VisualizationService {
         // the grouping can never be bound to the `files.category` column by mistake.
         if category_distribution.is_empty() {
             let mut fallback_stmt = conn.prepare(
-                "SELECT COALESCE(NULLIF(category, ''), 'unknown'), COUNT(*), COALESCE(SUM(size_bytes), 0)
-                 FROM files
+                "SELECT category, SUM(file_count), SUM(total_bytes)
+                 FROM file_rollup
                  WHERE session_id = ?1
-                 GROUP BY COALESCE(NULLIF(category, ''), 'unknown')
-                 ORDER BY SUM(size_bytes) DESC"
+                 GROUP BY category
+                 ORDER BY SUM(total_bytes) DESC"
             )?;
 
             category_distribution = fallback_stmt
@@ -331,10 +336,15 @@ impl VisualizationService {
         // 2. Extension / File Type Distribution
         let mut ext_stmt = conn.prepare(
             "SELECT LOWER(COALESCE(NULLIF(extension, ''), 'unspecified')) as ext,
-                    COUNT(*) as cnt,
-                    COALESCE(SUM(size_bytes), 0) as bytes
-             FROM files
-             WHERE session_id = ?1
+                    SUM(file_count) as cnt,
+                    COALESCE(SUM(total_bytes), 0) as bytes
+             FROM (
+                 SELECT extension, 1 AS file_count, size_bytes AS total_bytes
+                 FROM files WHERE session_id = ?1
+                 UNION ALL
+                 SELECT extension, file_count, total_bytes
+                 FROM small_file_extensions WHERE session_id = ?1
+             )
              GROUP BY ext
              ORDER BY bytes DESC
              LIMIT 15"
@@ -395,8 +405,8 @@ impl VisualizationService {
 
         // 4. Application Storage Breakdown
         let mut app_stmt = conn.prepare(
-            "SELECT app_name, COUNT(*) as cnt, COALESCE(SUM(size_bytes), 0) as bytes
-             FROM files
+            "SELECT app_name, SUM(file_count) as cnt, COALESCE(SUM(total_bytes), 0) as bytes
+             FROM file_rollup
              WHERE session_id = ?1 AND app_name IS NOT NULL AND app_name != ''
              GROUP BY app_name
              ORDER BY bytes DESC

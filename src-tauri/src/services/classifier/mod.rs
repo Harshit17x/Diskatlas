@@ -68,6 +68,17 @@ impl ClassifierService {
                              OR LOWER(name) LIKE ?4 ESCAPE '\\')",
                         params![rule.category, rule.subcategory, &sid, pattern],
                     )?;
+                    // Grouped small files follow the rule when their directory matches it. Rules
+                    // that match only a small file's own name take effect on the next scan.
+                    tx.execute(
+                        "UPDATE directories
+                         SET small_files = json_array(json_array(
+                             ?1, ?2, 'User Override Rule', small_file_count, small_file_bytes, 1.0))
+                         WHERE session_id = ?3
+                           AND small_files IS NOT NULL
+                           AND LOWER(REPLACE(path, '\\', '/')) || '/' LIKE ?4 ESCAPE '\\'",
+                        params![rule.category, rule.subcategory, &sid, pattern],
+                    )?;
                 }
             }
 
@@ -171,16 +182,16 @@ impl ClassifierService {
                     session_id, category, subcategory, app_name, file_count, total_bytes, avg_confidence
                  )
                  SELECT
-                    session_id,
-                    COALESCE(NULLIF(category, ''), 'unknown'),
-                    subcategory,
-                    app_name,
-                    COUNT(*) as file_count,
-                    COALESCE(SUM(size_bytes), 0) as total_bytes,
-                    AVG(confidence) as avg_confidence
-                 FROM files
-                 WHERE session_id = ?1
-                 GROUP BY session_id, COALESCE(NULLIF(category, ''), 'unknown'), subcategory, app_name;",
+                    r.session_id,
+                    r.category,
+                    r.subcategory,
+                    r.app_name,
+                    SUM(r.file_count),
+                    SUM(r.total_bytes),
+                    SUM(r.confidence * r.file_count) / SUM(r.file_count)
+                 FROM file_rollup r
+                 WHERE r.session_id = ?1
+                 GROUP BY r.session_id, r.category, r.subcategory, r.app_name;",
                 [&sid],
             )?;
 
@@ -249,16 +260,16 @@ impl ClassifierService {
                     session_id, category, subcategory, app_name, file_count, total_bytes, avg_confidence
                  )
                  SELECT
-                    session_id,
-                    COALESCE(NULLIF(category, ''), 'unknown'),
-                    subcategory,
-                    app_name,
-                    COUNT(*) as file_count,
-                    COALESCE(SUM(size_bytes), 0) as total_bytes,
-                    AVG(confidence) as avg_confidence
-                 FROM files
-                 WHERE session_id = ?1
-                 GROUP BY session_id, COALESCE(NULLIF(category, ''), 'unknown'), subcategory, app_name;",
+                    r.session_id,
+                    r.category,
+                    r.subcategory,
+                    r.app_name,
+                    SUM(r.file_count),
+                    SUM(r.total_bytes),
+                    SUM(r.confidence * r.file_count) / SUM(r.file_count)
+                 FROM file_rollup r
+                 WHERE r.session_id = ?1
+                 GROUP BY r.session_id, r.category, r.subcategory, r.app_name;",
                 [session_id],
             )?;
             tx.commit()?;
@@ -284,7 +295,8 @@ impl ClassifierService {
                 .unwrap_or(0);
             let files_count: i64 = conn
                 .query_row(
-                    "SELECT count(*) FROM files WHERE session_id = ?1 LIMIT 1",
+                    "SELECT EXISTS(SELECT 1 FROM files WHERE session_id = ?1)
+                         OR EXISTS(SELECT 1 FROM directories WHERE session_id = ?1 AND small_file_count > 0)",
                     [&sid],
                     |r| r.get(0),
                 )
@@ -499,8 +511,20 @@ impl ClassifierService {
 
             let total_pages = ((total_count as f64) / (limit as f64)).ceil() as u32;
 
+            let (small_file_count, small_file_bytes): (i64, i64) = conn.query_row(
+                "SELECT COALESCE(SUM(file_count), 0) - ?3,
+                        COALESCE(SUM(total_bytes), 0)
+                          - (SELECT COALESCE(SUM(size_bytes), 0) FROM files WHERE session_id = ?1 AND category = ?2)
+                 FROM classification_summaries
+                 WHERE session_id = ?1 AND category = ?2",
+                params![&sid, category, total_count as i64],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+
             Ok(ScanFilePage {
                 items,
+                small_file_count: small_file_count.max(0) as u64,
+                small_file_bytes: small_file_bytes.max(0) as u64,
                 total_count,
                 page: safe_page,
                 page_size: limit,

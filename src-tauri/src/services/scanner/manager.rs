@@ -302,39 +302,24 @@ impl ScanManager {
                 if t.is_empty() { None } else { Some(t) }
             });
 
-            // Note: when viewing root `/` or a session root, include direct files if any exist;
-            // if user selected root and no direct files exist on root (e.g. macOS firmlink roots),
-            // let caller still see either direct files or all session files when parent_path is omitted.
-            let total_count: i64 = if let Some(ref parent) = clean_parent {
-                conn.query_row(
-                    "SELECT count(*) FROM files WHERE session_id = ?1 AND parent_path = ?2",
-                    (&sid, parent),
-                    |row| row.get(0),
-                )?
-            } else {
-                // O(1) lookup from finalized scan_sessions.total_files avoids 30s+ full index walks on 4M+ rows.
-                let (session_status, cached_total): (String, i64) = conn
-                    .query_row(
-                        "SELECT status, COALESCE(total_files, 0) FROM scan_sessions WHERE id = ?1",
-                        [&sid],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )
-                    .unwrap_or_else(|_| (String::new(), 0));
-                if cached_total > 0
-                    && matches!(
-                        session_status.as_str(),
-                        "completed" | "completedWithErrors" | "completed_with_errors" | "cancelled"
-                    )
-                {
-                    cached_total
+            let (total_count, small_file_count, small_file_bytes): (i64, i64, i64) =
+                if let Some(ref parent) = clean_parent {
+                    conn.query_row(
+                        "SELECT (SELECT COUNT(*) FROM files WHERE session_id = ?1 AND parent_path = ?2),
+                                COALESCE(SUM(small_file_count), 0), COALESCE(SUM(small_file_bytes), 0)
+                         FROM directories WHERE session_id = ?1 AND path = ?2",
+                        (&sid, parent),
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )?
                 } else {
                     conn.query_row(
-                        "SELECT count(*) FROM files WHERE session_id = ?1",
+                        "SELECT (SELECT COUNT(*) FROM files WHERE session_id = ?1),
+                                COALESCE(SUM(small_file_count), 0), COALESCE(SUM(small_file_bytes), 0)
+                         FROM directories WHERE session_id = ?1",
                         [&sid],
-                        |row| row.get(0),
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                     )?
-                }
-            };
+                };
 
             let order_col = match sort_by.as_deref() {
                 Some("size") => "size_bytes",
@@ -377,6 +362,8 @@ impl ScanManager {
 
             Ok(ScanFilePage {
                 items,
+                small_file_count: small_file_count as u64,
+                small_file_bytes: small_file_bytes as u64,
                 total_count: total_count as u64,
                 page: safe_page,
                 page_size: safe_size,

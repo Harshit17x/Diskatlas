@@ -17,6 +17,15 @@ use crate::services::intelligence::IntelligenceService;
 
 pub struct CleanupService;
 
+/// Parent of an indexed path. Handles both separators, because scans of a Windows volume may
+/// be opened on another system. Volume roots keep their trailing separator.
+fn parent_of(path: &str) -> Option<&str> {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    let idx = trimmed.rfind(['/', '\\'])?;
+    let is_volume_root = idx == 0 || (idx == 2 && trimmed.as_bytes()[1] == b':');
+    Some(&trimmed[..if is_volume_root { idx + 1 } else { idx }])
+}
+
 impl CleanupService {
     /// Constructs a transparent, user-controlled cleanup plan from active recommendations
     pub fn get_cleanup_plan(conn: &Connection, session_id: Option<&str>) -> Result<CleanupPlan> {
@@ -551,7 +560,6 @@ impl CleanupService {
         path: &str,
     ) -> Result<()> {
         let child_pattern = crate::storage::child_like_pattern(path);
-        let escaped_path = crate::storage::escape_like_pattern(path);
 
         let tx = conn.unchecked_transaction()?;
 
@@ -567,8 +575,8 @@ impl CleanupService {
 
         if let Some(sid) = session_id {
             let (removed_files, removed_bytes): (i64, i64) = tx.query_row(
-                "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0)
-                 FROM files
+                "SELECT COALESCE(SUM(file_count), 0), COALESCE(SUM(total_bytes), 0)
+                 FROM file_rollup
                  WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')",
                 params![sid, path, &child_pattern],
                 |row| Ok((row.get(0)?, row.get(1)?)),
@@ -595,10 +603,10 @@ impl CleanupService {
             let mut cat_deltas: Vec<(String, i64, i64)> = Vec::new();
             {
                 let mut stmt = tx.prepare(
-                    "SELECT COALESCE(NULLIF(category, ''), 'unknown'), COUNT(*), COALESCE(SUM(size_bytes), 0)
-                     FROM files
+                    "SELECT category, SUM(file_count), SUM(total_bytes)
+                     FROM file_rollup
                      WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')
-                     GROUP BY COALESCE(NULLIF(category, ''), 'unknown')",
+                     GROUP BY category",
                 )?;
                 let rows = stmt.query_map(params![sid, path, &child_pattern], |row| {
                     Ok((row.get(0)?, row.get(1)?, row.get(2)?))
@@ -612,32 +620,16 @@ impl CleanupService {
                 Vec::new();
             {
                 let mut stmt = tx.prepare(
-                    "SELECT COALESCE(NULLIF(category, ''), 'unknown'), subcategory, app_name, COUNT(*), COALESCE(SUM(size_bytes), 0)
-                     FROM files
+                    "SELECT category, subcategory, app_name, SUM(file_count), SUM(total_bytes)
+                     FROM file_rollup
                      WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')
-                     GROUP BY COALESCE(NULLIF(category, ''), 'unknown'), subcategory, app_name",
+                     GROUP BY category, subcategory, app_name",
                 )?;
                 let rows = stmt.query_map(params![sid, path, &child_pattern], |row| {
                     Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
                 })?;
                 for r in rows {
                     class_deltas.push(r?);
-                }
-            }
-
-            let mut parent_buckets: Vec<(String, i64, i64)> = Vec::new();
-            {
-                let mut stmt = tx.prepare(
-                    "SELECT parent_path, COUNT(*), COALESCE(SUM(size_bytes), 0)
-                     FROM files
-                     WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')
-                     GROUP BY parent_path",
-                )?;
-                let rows = stmt.query_map(params![sid, path, &child_pattern], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })?;
-                for r in rows {
-                    parent_buckets.push(r?);
                 }
             }
 
@@ -698,39 +690,21 @@ impl CleanupService {
                 )?;
             }
 
-            // Walk upward from each deleted file's parent_path through surviving ancestor directories.
-            for (mut cur_parent, cnt, bytes) in parent_buckets {
-                let mut hops = 0usize;
-                let mut prev = String::new();
-                while hops < 128 && cur_parent != prev {
-                    tx.execute(
-                        "UPDATE directories
-                         SET file_count = MAX(0, file_count - ?1),
-                             total_size_bytes = MAX(0, total_size_bytes - ?2)
-                         WHERE session_id = ?3 AND path = ?4",
-                        params![cnt, bytes, sid, &cur_parent],
-                    )?;
-
-                    let next_parent: Option<String> = tx
-                        .query_row(
-                            "SELECT parent_path FROM directories WHERE session_id = ?1 AND path = ?2",
-                            params![sid, &cur_parent],
-                            |row| row.get(0),
-                        )
-                        .ok()
-                        .flatten();
-
-                    prev = cur_parent;
-                    match next_parent {
-                        Some(p) if !p.is_empty() => cur_parent = p,
-                        _ => break,
-                    }
-                    hops += 1;
-                }
+            // Every surviving ancestor shrinks by the full amount removed, whether a single
+            // file or a whole directory tree was deleted.
+            let mut ancestor = parent_of(path);
+            while let Some(dir) = ancestor {
+                tx.execute(
+                    "UPDATE directories
+                     SET file_count = MAX(0, file_count - ?1),
+                         total_size_bytes = MAX(0, total_size_bytes - ?2)
+                     WHERE session_id = ?3 AND path = ?4",
+                    params![removed_files, removed_bytes, sid, dir],
+                )?;
+                ancestor = parent_of(dir);
             }
         }
 
-        let _ = escaped_path;
         tx.commit()?;
         Ok(())
     }
@@ -1137,6 +1111,62 @@ mod tests {
         assert_eq!(hash_cnt, 0);
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_deleting_a_folder_shrinks_every_ancestor_and_category() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrator::run(&mut conn).unwrap();
+        // /p/app/node_modules/{big.node (listed), pkg/ (two small files)}; /p keeps 100 bytes.
+        conn.execute_batch(
+            r#"INSERT INTO drives (id, label, mount_point, filesystem, total_bytes, available_bytes)
+                 VALUES ('D', 'D', '/p', 'apfs', 1, 1);
+               INSERT INTO scan_sessions (id, drive_id, root_path, status, total_files, total_directories, total_bytes)
+                 VALUES ('s', 'D', '/p', 'completed', 4, 4, 1130);
+               INSERT INTO directories (session_id, path, name, parent_path, file_count, dir_count, total_size_bytes, small_file_count, small_file_bytes, small_files) VALUES
+                 ('s', '/p', 'p', NULL, 4, 1, 1130, 1, 100, '[["documents",null,null,1,100,0.9]]'),
+                 ('s', '/p/app', 'app', '/p', 3, 1, 1030, 0, 0, NULL),
+                 ('s', '/p/app/node_modules', 'node_modules', '/p/app', 3, 1, 1030, 0, 0, NULL),
+                 ('s', '/p/app/node_modules/pkg', 'pkg', '/p/app/node_modules', 2, 0, 30, 2, 30, '[["developer","npm",null,2,30,0.9]]');
+               INSERT INTO files (session_id, path, name, parent_path, size_bytes, category, subcategory)
+                 VALUES ('s', '/p/app/node_modules/big.node', 'big.node', '/p/app/node_modules', 1000, 'developer', 'npm');
+               INSERT INTO category_summaries (session_id, category, file_count, total_bytes)
+                 VALUES ('s', 'developer', 3, 1030), ('s', 'documents', 1, 100);"#,
+        )
+        .unwrap();
+
+        CleanupService::record_deleted_path_in_db(&conn, Some("s"), "x", "/p/app/node_modules").unwrap();
+
+        let dir = |path: &str| -> (i64, i64) {
+            conn.query_row(
+                "SELECT file_count, total_size_bytes FROM directories WHERE session_id = 's' AND path = ?1",
+                [path],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(dir("/p/app"), (0, 0));
+        assert_eq!(dir("/p"), (1, 100));
+        let session: (i64, i64, i64) = conn
+            .query_row("SELECT total_files, total_bytes, total_directories FROM scan_sessions", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(session, (1, 100, 2));
+        let categories: String = conn
+            .query_row("SELECT group_concat(category || ':' || total_bytes) FROM category_summaries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(categories, "documents:100");
+    }
+
+    #[test]
+    fn test_parent_of_handles_both_separators() {
+        assert_eq!(parent_of("/a/b"), Some("/a"));
+        assert_eq!(parent_of("/a"), Some("/"));
+        assert_eq!(parent_of("/"), None);
+        assert_eq!(parent_of("C:\\a\\b"), Some("C:\\a"));
+        assert_eq!(parent_of("C:\\a"), Some("C:\\"));
+        assert_eq!(parent_of("C:\\"), None);
     }
 
     #[test]

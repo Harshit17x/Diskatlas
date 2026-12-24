@@ -167,10 +167,13 @@ impl AnalysisService {
         // Compute overall tier byte totals in SQL
         let totals_sql = format!(
             "SELECT
-                COALESCE(SUM(CASE WHEN ({t}) = 'system_protected' THEN size_bytes ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN ({t}) = 'dotfile' THEN size_bytes ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN ({t}) NOT IN ('system_protected', 'dotfile') THEN size_bytes ELSE 0 END), 0)
-             FROM files
+                COALESCE(SUM(CASE WHEN ({t}) = 'system_protected' THEN total_bytes ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN ({t}) = 'dotfile' THEN total_bytes ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN ({t}) NOT IN ('system_protected', 'dotfile') THEN total_bytes ELSE 0 END), 0)
+             FROM (
+                 SELECT *, CASE WHEN file_count = 1 THEN replace(path, rtrim(path, replace(path, '/', '')), '') ELSE '' END AS name
+                 FROM file_rollup WHERE session_id = ?1
+             )
              WHERE {base}",
             t = hidden_type_expr,
             base = base_cond
@@ -674,8 +677,9 @@ impl AnalysisService {
         }
 
         // Directory aggregation: roll up unknown storage by parent_path
-        let dir_sql = "SELECT parent_path, SUM(size_bytes) as total_sz, COUNT(*) as file_cnt, AVG(confidence) as avg_conf
-                       FROM files
+        let dir_sql = "SELECT parent_path, SUM(total_bytes) as total_sz, SUM(file_count) as file_cnt,
+                              SUM(confidence * file_count) / SUM(file_count) as avg_conf
+                       FROM file_rollup
                        WHERE session_id = ?1 AND (category = 'unknown' OR confidence < 0.6)
                        GROUP BY parent_path
                        ORDER BY total_sz DESC
@@ -700,8 +704,8 @@ impl AnalysisService {
         }
 
         // Total unknown metrics
-        let total_sql = "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0)
-                         FROM files
+        let total_sql = "SELECT COALESCE(SUM(file_count), 0), COALESCE(SUM(total_bytes), 0)
+                         FROM file_rollup
                          WHERE session_id = ?1 AND (category = 'unknown' OR confidence < 0.6)";
         let (total_unknown_files, total_unknown_bytes): (i64, i64) = conn.query_row(
             total_sql,
