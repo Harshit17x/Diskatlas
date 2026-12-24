@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { categoryLabel } from '../../utils/categories';
+import { PermissionHint } from '../../components/common/PermissionHint';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -555,10 +556,11 @@ export const CleanupCenterView: React.FC = () => {
             <Card className="p-8 text-center text-secondary text-xs space-y-2">
               <Zap className="w-5 h-5 text-accent animate-pulse mx-auto" />
               <div>Looking for caches, build output and leftovers</div>
+              <PermissionHint />
             </Card>
           ) : filteredQuickSweepItems.length === 0 ? (
             <Card className="p-8 text-center text-secondary text-xs">
-              No reclaimable cache or junk items found matching your filter.
+              Nothing to clean up here.
             </Card>
           ) : (
             <div className="space-y-2">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
+import { PermissionHint } from '../../components/common/PermissionHint';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -174,6 +175,7 @@ export const DuplicateFinderView: React.FC = () => {
             <p className="text-xs text-muted max-w-sm mx-auto">
               Large files take longer.
             </p>
+            <PermissionHint />
           </Card>
         ) : error ? (
           <Card padding="lg" className="text-center py-12 space-y-2">
