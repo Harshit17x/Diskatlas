@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection};
 use tracing::info;
@@ -9,6 +9,52 @@ use crate::models::intelligence::*;
 use crate::storage::DbPool;
 
 pub struct IntelligenceService;
+
+const INSTALLER_EXTENSIONS: &[&str] = &["dmg", "pkg", "iso", "exe", "msi", "deb", "rpm"];
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mkv", "mov", "avi", "wmv", "m4v", "flv"];
+const LARGE_VIDEO_MIN_BYTES: i64 = 1024 * 1024 * 1024;
+
+fn path_segments(path: &str) -> Vec<&str> {
+    path.split(['/', '\\']).collect()
+}
+
+/// Folders between a user's own Downloads folder and the file, or `None` when the path is not
+/// inside one. App caches and simulators also contain folders called "Downloads", so only
+/// `<root>/Users|home/<user>/Downloads` counts.
+fn folders_below_user_downloads(path: &str) -> Option<Vec<&str>> {
+    let segments = path_segments(path);
+    let is_downloads = segments.len() > 4
+        && (segments[1].eq_ignore_ascii_case("users") || segments[1] == "home")
+        && segments[3].eq_ignore_ascii_case("downloads");
+    is_downloads.then(|| segments[4..segments.len() - 1].to_vec())
+}
+
+/// True when a folder is part of installed software, tool data or a dependency tree rather than
+/// something the user works on. Deleting pieces of those breaks the software that owns them.
+fn belongs_to_installed_software(folder: &str) -> bool {
+    path_segments(folder).iter().any(|segment| {
+        let lower = segment.to_ascii_lowercase();
+        lower.starts_with('.')
+            || [".app", ".framework", ".bundle"].iter().any(|ext| lower.ends_with(ext))
+            || matches!(
+                lower.as_str(),
+                "node_modules" | "library" | "applications" | "caskroom" | "cellar"
+                    | "program files" | "program files (x86)" | "programdata" | "appdata" | "windows"
+            )
+    })
+}
+
+/// Keeps one recommendation per path and drops anything inside a folder that is itself
+/// recommended, so recoverable space is never counted twice.
+fn remove_overlapping(recommendations: &mut Vec<StorageRecommendation>) {
+    let mut seen: HashSet<String> = HashSet::new();
+    recommendations.retain(|r| seen.insert(r.path.clone()));
+    recommendations.retain(|r| {
+        !r.path
+            .char_indices()
+            .any(|(i, c)| i > 0 && (c == '/' || c == '\\') && seen.contains(&r.path[..i]))
+    });
+}
 
 impl IntelligenceService {
     /// Returns cached recommendations profile if available, or computes & persists it when missing/forced.
@@ -84,25 +130,23 @@ impl IntelligenceService {
         let ninety_days_ago = now_epoch - (90 * 86400);
 
         // -------------------------------------------------------------
-        // RULE 1: Standalone Installers & OS Images (Safe to Review)
+        // RULE 1: Large files in the user's Downloads folder
+        // Only installers left untouched for 90 days count as safe: they can be downloaded again.
+        // Anything else may be the only copy, so it is offered for review and never pre-selected.
         // -------------------------------------------------------------
         {
             let mut stmt = conn.prepare(
-                "SELECT id, path, name, size_bytes, modified_at, category
+                "SELECT path, name, LOWER(COALESCE(extension, '')), size_bytes, modified_at, category
                  FROM files
                  WHERE session_id = ?1 AND size_bytes >= 20971520 -- >= 20 MB
-                   AND (
-                       LOWER(extension) IN ('exe', 'msi', 'dmg', 'pkg', 'iso', 'deb', 'rpm')
-                       OR path LIKE '%Downloads%'
-                   )
+                   AND path LIKE '%Downloads%'
                    AND is_system = 0
-                 ORDER BY size_bytes DESC
-                 LIMIT 50"
+                 ORDER BY size_bytes DESC"
             )?;
 
             let rows = stmt.query_map([&sid], |row| {
                 Ok((
-                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
                     row.get::<_, i64>(3)?,
@@ -111,39 +155,76 @@ impl IntelligenceService {
                 ))
             })?;
 
+            let mut found = 0;
             for r in rows {
-                let (_, path, name, size_bytes, modified_at, category) = r?;
-                let mod_time = modified_at.unwrap_or(0);
-                let is_old = mod_time < ninety_days_ago;
-                let cat = category.unwrap_or_else(|| "downloads".to_string());
+                if found >= 50 {
+                    break;
+                }
+                let (path, name, extension, size_bytes, modified_at, category) = r?;
+                let Some(folders) = folders_below_user_downloads(&path) else {
+                    continue;
+                };
+                if folders.iter().any(|folder| belongs_to_installed_software(folder)) {
+                    continue;
+                }
+                // Rule 5 already covers these.
+                if size_bytes >= LARGE_VIDEO_MIN_BYTES && VIDEO_EXTENSIONS.contains(&extension.as_str()) {
+                    continue;
+                }
+                found += 1;
 
-                let reason = if is_old {
-                    format!("Standalone software installer untouched for over 90 days ({}).", name)
+                let is_installer =
+                    folders.is_empty() && INSTALLER_EXTENSIONS.contains(&extension.as_str());
+                let is_old = modified_at.is_some_and(|t| t > 0 && t < ninety_days_ago);
+
+                let (group, risk_level, confidence) = if is_installer && is_old {
+                    (RecommendationGroup::SafeToReview, RiskLevel::Low, 0.95)
+                } else if is_installer {
+                    (RecommendationGroup::ReviewRequired, RiskLevel::Low, 0.85)
                 } else {
-                    format!("Large software package or disk image in downloads ({}).", name)
+                    (RecommendationGroup::ReviewRequired, RiskLevel::Moderate, 0.5)
+                };
+                let (reason, consequences, action) = if is_installer {
+                    (
+                        if is_old {
+                            format!("Installer in Downloads, unchanged for over 90 days ({}).", name)
+                        } else {
+                            format!("Recent installer in Downloads ({}).", name)
+                        },
+                        "Removing an installer does not uninstall software that is already installed.",
+                        "Check that the software is installed or no longer needed, then remove the installer.",
+                    )
+                } else {
+                    (
+                        format!("Large file in Downloads ({}).", name),
+                        "This may be the only copy. Once the Trash is emptied it cannot be recovered.",
+                        "Open the file and decide whether you still need it.",
+                    )
                 };
 
                 recommendations.push(StorageRecommendation {
-                    id: format!("rec-inst-{}", Uuid::new_v4()),
+                    id: format!("rec-dl-{}", Uuid::new_v4()),
                     session_id: sid.clone(),
-                    path: path.clone(),
-                    name: name.clone(),
+                    path,
+                    name,
                     size_bytes,
-                    category: cat,
-                    group: RecommendationGroup::SafeToReview,
-                    risk_level: RiskLevel::Low,
+                    category: category.unwrap_or_else(|| "downloads".to_string()),
+                    group,
+                    risk_level,
                     reason,
-                    confidence: 0.95,
+                    confidence,
                     recoverable_bytes: size_bytes,
-                    expected_consequences: "Removing installer packages does not uninstall or harm currently installed software.".to_string(),
-                    recommended_action: "Verify the corresponding software is installed or no longer needed, then remove the setup file.".to_string(),
+                    expected_consequences: consequences.to_string(),
+                    recommended_action: action.to_string(),
                     created_at: crate::storage::utc_iso_now(),
                 });
             }
         }
 
         // -------------------------------------------------------------
-        // RULE 2: Cryptographic Duplicate Secondary Copies (Safe to Review)
+        // RULE 2: Exact duplicate copies (Review Required)
+        // Which copy to keep is the user's choice, and identical files inside apps or dependency
+        // folders are each needed where they are.
         // -------------------------------------------------------------
         {
             // Find duplicate files from file_hashes table
@@ -174,6 +255,9 @@ impl IntelligenceService {
             let mut hash_groups: HashMap<String, Vec<(String, String, i64, String)>> = HashMap::new();
             for r in dup_rows {
                 let (path, name, size_bytes, cat, sha) = r?;
+                if belongs_to_installed_software(&path) {
+                    continue;
+                }
                 let category = cat.unwrap_or_else(|| "duplicates".to_string());
                 hash_groups.entry(sha).or_default().push((path, name, size_bytes, category));
             }
@@ -181,7 +265,7 @@ impl IntelligenceService {
             for (_, mut copies) in hash_groups {
                 if copies.len() >= 2 {
                     // Keep the first file as the canonical original (0 recoverable)
-                    // Every additional copy is a safe reclaimable recommendation
+                    // Every additional copy is reclaimable
                     copies.remove(0);
 
                     for (path, name, size_bytes, category) in copies {
@@ -192,13 +276,13 @@ impl IntelligenceService {
                             name: name.clone(),
                             size_bytes,
                             category,
-                            group: RecommendationGroup::SafeToReview,
+                            group: RecommendationGroup::ReviewRequired,
                             risk_level: RiskLevel::Low,
                             reason: format!("Exact binary SHA-256 duplicate copy of '{}'.", name),
                             confidence: 1.0,
                             recoverable_bytes: size_bytes,
-                            expected_consequences: "The primary file copy is retained; removing this redundant duplicate frees space with zero data loss.".to_string(),
-                            recommended_action: "Remove redundant duplicate copy to reclaim space.".to_string(),
+                            expected_consequences: "At least one identical copy stays on disk.".to_string(),
+                            recommended_action: "Check which copy you want to keep before removing this one.".to_string(),
                             created_at: crate::storage::utc_iso_now(),
                         });
                     }
@@ -208,18 +292,21 @@ impl IntelligenceService {
 
         // -------------------------------------------------------------
         // RULE 3: Developer Build Outputs & Dependencies
+        // A folder name proves nothing on its own, so a matching project file must sit beside it.
         // -------------------------------------------------------------
         {
             let mut stmt = conn.prepare(
-                "SELECT path, name, total_size_bytes, modified_at
+                "SELECT path, name, total_size_bytes, modified_at, COALESCE(parent_path, '')
                  FROM directories
-                 WHERE session_id = ?1 AND (
-                     name IN ('target', 'node_modules', 'dist', 'build', '.output', 'cmake-build-debug', 'cmake-build-release')
-                     OR path LIKE '%/target' OR path LIKE '%\\target'
-                     OR path LIKE '%/node_modules' OR path LIKE '%\\node_modules'
-                 ) AND total_size_bytes >= 52428800 -- >= 50 MB
-                 ORDER BY total_size_bytes DESC
-                 LIMIT 40"
+                 WHERE session_id = ?1
+                   AND name IN ('target', 'node_modules', 'dist', 'build', '.output', 'cmake-build-debug', 'cmake-build-release')
+                   AND total_size_bytes >= 52428800 -- >= 50 MB
+                 ORDER BY total_size_bytes DESC"
+            )?;
+            let mut marker_stmt = conn.prepare(
+                "SELECT name FROM files WHERE session_id = ?1 AND parent_path = ?2
+                 AND name IN ('Cargo.toml', 'pom.xml', 'package.json', 'build.gradle', 'build.gradle.kts',
+                              'CMakeLists.txt', 'pyproject.toml', 'setup.py')"
             )?;
 
             let dev_rows = stmt.query_map([&sid], |row| {
@@ -228,20 +315,41 @@ impl IntelligenceService {
                     row.get::<_, String>(1)?,
                     row.get::<_, i64>(2)?,
                     row.get::<_, Option<i64>>(3)?,
+                    row.get::<_, String>(4)?,
                 ))
             })?;
 
+            let mut found = 0;
             for r in dev_rows {
-                let (path, name, size_bytes, modified_at) = r?;
+                if found >= 40 {
+                    break;
+                }
+                let (path, name, size_bytes, modified_at, parent_path) = r?;
+                if belongs_to_installed_software(&parent_path) {
+                    continue;
+                }
+                let markers = marker_stmt
+                    .query_map(params![&sid, &parent_path], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<String>>>()?;
+                let has = |names: &[&str]| markers.iter().any(|m| names.contains(&m.as_str()));
+                let belongs_to_project = match name.as_str() {
+                    "target" => has(&["Cargo.toml", "pom.xml"]),
+                    "node_modules" => has(&["package.json"]),
+                    "cmake-build-debug" | "cmake-build-release" => has(&["CMakeLists.txt"]),
+                    _ => !markers.is_empty(),
+                };
+                if !belongs_to_project {
+                    continue;
+                }
+                found += 1;
+
                 let mod_time = modified_at.unwrap_or(0);
                 let is_old = mod_time > 0 && mod_time < ninety_days_ago;
 
-                let is_build_output = matches!(
-                    name.as_str(),
-                    "target" | "dist" | "build" | ".output" | "cmake-build-debug" | "cmake-build-release"
-                );
-
-                if is_build_output {
+                if name != "node_modules" {
+                    // Cargo, Maven and CMake own these folders outright. `dist` and `build` can hold
+                    // hand-made files or finished releases, so the user has to look first.
+                    let tool_owned = !matches!(name.as_str(), "dist" | "build" | ".output");
                     recommendations.push(StorageRecommendation {
                         id: format!("rec-dev-build-{}", Uuid::new_v4()),
                         session_id: sid.clone(),
@@ -249,16 +357,24 @@ impl IntelligenceService {
                         name: name.clone(),
                         size_bytes,
                         category: "developer".to_string(),
-                        group: RecommendationGroup::SafeToReview,
-                        risk_level: RiskLevel::Low,
-                        reason: format!("Compiled project artifact directory ('{}') consuming significant disk space.", name),
-                        confidence: 0.95,
+                        group: if tool_owned {
+                            RecommendationGroup::SafeToReview
+                        } else {
+                            RecommendationGroup::ReviewRequired
+                        },
+                        risk_level: if tool_owned { RiskLevel::Low } else { RiskLevel::Moderate },
+                        reason: format!("Build output folder ('{}') of a project on this computer.", name),
+                        confidence: if tool_owned { 0.95 } else { 0.7 },
                         recoverable_bytes: size_bytes,
-                        expected_consequences: "Build artifacts can be regenerated from repository source code at any time via your compiler or build tool.".to_string(),
-                        recommended_action: "Run 'cargo clean', 'npm run build', or delete the compilation directory to reclaim space.".to_string(),
+                        expected_consequences: if tool_owned {
+                            "The next build recreates this folder and takes longer than usual.".to_string()
+                        } else {
+                            "The project's build normally recreates this folder, but it may hold finished releases or files added by hand.".to_string()
+                        },
+                        recommended_action: "Remove it if you are not about to build or release this project.".to_string(),
                         created_at: crate::storage::utc_iso_now(),
                     });
-                } else if name == "node_modules" {
+                } else {
                     let group = if is_old {
                         RecommendationGroup::SafeToReview
                     } else {
@@ -438,6 +554,8 @@ impl IntelligenceService {
                 });
             }
         }
+
+        remove_overlapping(&mut recommendations);
 
         // -------------------------------------------------------------
         // Persist all recommendations in batch into SQLite
@@ -853,6 +971,104 @@ mod tests {
         conn
     }
 
+    fn insert_file(conn: &Connection, parent: &str, name: &str, size: i64, modified_at: i64) {
+        let sep = if parent.contains('\\') { '\\' } else { '/' };
+        let ext = name.rsplit_once('.').map(|(_, e)| e.to_string());
+        conn.execute(
+            "INSERT INTO files (session_id, path, name, extension, parent_path, size_bytes, modified_at, category, is_system)
+             VALUES ('sess-intel-1', ?1, ?2, ?3, ?4, ?5, ?6, 'other', 0)",
+            params![format!("{parent}{sep}{name}"), name, ext, parent, size, modified_at],
+        )
+        .unwrap();
+    }
+
+    fn insert_dir(conn: &Connection, parent: &str, name: &str, size: i64) {
+        conn.execute(
+            "INSERT INTO directories (session_id, path, name, parent_path, total_size_bytes, modified_at)
+             VALUES ('sess-intel-1', ?1, ?2, ?3, ?4, 100000)",
+            params![format!("{parent}/{name}"), name, parent, size],
+        )
+        .unwrap();
+    }
+
+    /// Pre-selected items get deleted by a user who accepts the defaults, so only things that can
+    /// be downloaded or built again may be pre-selected.
+    #[test]
+    fn test_only_replaceable_items_are_preselected() {
+        const MB: i64 = 1024 * 1024;
+        const OLD: i64 = 100000;
+        let conn = setup_test_db();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+
+        // Replaceable
+        insert_file(&conn, "/Users/me/Downloads", "Old.dmg", 100 * MB, OLD);
+        insert_dir(&conn, "/Users/me/code/tool", "target", 900 * MB);
+        insert_file(&conn, "/Users/me/code/tool", "Cargo.toml", 300, OLD);
+
+        // Personal files and recent downloads
+        insert_file(&conn, "/Users/me/Downloads", "movie.mkv", 2300 * MB, OLD);
+        insert_file(&conn, "/Users/me/Downloads", "measurements.csv", 38 * MB, OLD);
+        insert_file(&conn, "/Users/me/Downloads", "photos.zip", 90 * MB, OLD);
+        insert_file(&conn, "/Users/me/Downloads", "New.dmg", 100 * MB, now);
+        insert_file(&conn, "/Users/me/Downloads/work", "tool.exe", 50 * MB, OLD);
+
+        // Parts of installed software
+        insert_file(&conn, "/Users/me/Downloads/Postman.app/Contents", "Electron Framework", 159 * MB, OLD);
+        insert_file(&conn, "/Users/me/Library/Caches/com.brave/PersistentDownloads", "Brave.dmg", 279 * MB, OLD);
+        insert_file(&conn, "/Library/Updates/142", "CLTools.pkg", 355 * MB, OLD);
+        insert_file(&conn, "/opt/homebrew/Caskroom/temurin", "OpenJDK.pkg", 187 * MB, OLD);
+        insert_dir(&conn, "/Users/me/web/node_modules/next", "dist", 198 * MB);
+        insert_file(&conn, "/Users/me/web/node_modules/next", "package.json", 300, OLD);
+        insert_dir(&conn, "/Users/me/.ide/extensions/kilo", "dist", 190 * MB);
+        insert_file(&conn, "/Users/me/.ide/extensions/kilo", "package.json", 300, OLD);
+
+        // Folder names without a project, a release folder, and build output nested in build output
+        insert_dir(&conn, "/Users/me/photos", "target", 400 * MB);
+        insert_dir(&conn, "/Users/me/site", "dist", 80 * MB);
+        insert_file(&conn, "/Users/me/site", "package.json", 300, OLD);
+        insert_dir(&conn, "/Users/me/code/tool/target/release", "build", 200 * MB);
+        insert_file(&conn, "/Users/me/code/tool/target/release", "CMakeLists.txt", 300, OLD);
+
+        // Identical files the user has to choose between
+        for (parent, name) in [("/Users/me/a", "x.bin"), ("/Users/me/b", "x.bin")] {
+            insert_file(&conn, parent, name, 30 * MB, OLD);
+            conn.execute(
+                "INSERT INTO file_hashes (path, size_bytes, modified_at, sha256) VALUES (?1, ?2, ?3, 'same')",
+                params![format!("{parent}/{name}"), 30 * MB, OLD],
+            )
+            .unwrap();
+        }
+
+        IntelligenceService::generate_intelligence_profile(&conn, Some("sess-intel-1")).unwrap();
+        let recs = IntelligenceService::load_persisted_recommendations(&conn, "sess-intel-1").unwrap();
+
+        let mut paths: Vec<&str> = recs.iter().map(|r| r.path.as_str()).collect();
+        paths.sort_unstable();
+        let total = paths.len();
+        paths.dedup();
+        assert_eq!(paths.len(), total, "a path must be recommended only once");
+
+        let plan = crate::services::cleanup::CleanupService::get_cleanup_plan(&conn, Some("sess-intel-1")).unwrap();
+        let mut preselected: Vec<&str> =
+            plan.candidates.iter().filter(|c| c.selected).map(|c| c.path.as_str()).collect();
+        preselected.sort_unstable();
+        assert_eq!(preselected, ["/Users/me/Downloads/Old.dmg", "/Users/me/code/tool/target"]);
+
+        // Still offered, without being ticked
+        for path in [
+            "/Users/me/Downloads/movie.mkv",
+            "/Users/me/Downloads/measurements.csv",
+            "/Users/me/Downloads/photos.zip",
+            "/Users/me/Downloads/New.dmg",
+            "/Users/me/Downloads/work/tool.exe",
+            "/Users/me/site/dist",
+        ] {
+            assert!(paths.contains(&path), "{path} should be offered for review");
+        }
+        assert_eq!(paths.iter().filter(|p| p.ends_with("x.bin")).count(), 1);
+        assert_eq!(paths.len(), 9, "unexpected recommendation in {paths:?}");
+    }
+
     #[test]
     fn test_intelligence_profile_generation_and_recommendations() {
         let conn = setup_test_db();
@@ -875,6 +1091,8 @@ mod tests {
             params![past_time],
         )
         .unwrap();
+
+        insert_file(&conn, "C:\\dev\\project", "Cargo.toml", 200, 100000);
 
         let profile = IntelligenceService::generate_intelligence_profile(&conn, Some("sess-intel-1")).unwrap();
 

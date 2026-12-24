@@ -642,7 +642,9 @@ impl QuickSweepService {
                 .unwrap_or(now_secs);
             let age_days = ((now_secs - mod_secs).max(0)) / 86_400;
             let name = entry.file_name().to_string_lossy().to_string();
-            let is_old = age_days >= 30;
+            // An installer can be downloaded again; an archive may be the only copy of its contents.
+            let is_installer = matches!(ext.as_str(), "dmg" | "pkg" | "iso" | "exe" | "msi");
+            let is_old = is_installer && age_days >= 30;
             let (is_cloud, cloud_warning) = safeguards::detect_cloud_sync(&p);
             let (is_critical, critical_reason) = safeguards::is_system_critical_path(&p);
 
@@ -660,15 +662,17 @@ impl QuickSweepService {
                 } else {
                     RecommendationGroup::ReviewRequired
                 },
-                risk_level: RiskLevel::Low,
-                reason: if is_old {
-                    format!("Downloaded .{} installer/archive untouched for {} days.", ext, age_days)
+                risk_level: if is_installer { RiskLevel::Low } else { RiskLevel::Moderate },
+                reason: if is_installer {
+                    format!("Downloaded .{} installer, unchanged for {} days.", ext, age_days)
                 } else {
-                    format!("Large downloaded .{} installer/archive in ~/Downloads.", ext)
+                    format!("Large .{} archive in Downloads, unchanged for {} days.", ext, age_days)
                 },
-                expected_consequences:
-                    "Installed applications keep working; installer/archive moves safely to Trash."
-                        .to_string(),
+                expected_consequences: if is_installer {
+                    "Installed applications keep working; the installer moves to Trash.".to_string()
+                } else {
+                    "This archive may be the only copy of its contents. It moves to Trash.".to_string()
+                },
                 recommended_action: "Move unneeded installer or archive to Trash.".to_string(),
                 age_days,
                 is_cloud_synced: is_cloud,
