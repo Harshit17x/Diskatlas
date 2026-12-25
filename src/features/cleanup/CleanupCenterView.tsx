@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { usePreviewStore } from '../../stores/previewStore';
 import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
@@ -20,8 +21,9 @@ import { useCleanupStore } from '../../stores/cleanupStore';
 import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
 import { useUIStore } from '../../stores/uiStore';
-import { formatBytes, formatTimestamp } from '../../utils/formatters';
-import { CleanupConfirmationModal } from '../../components/cleanup/CleanupConfirmationModal';
+import { formatBytes, formatTimestamp, countOf } from '../../utils/formatters';
+import { isAndroid } from '../../utils/platform';
+import { AppTrash } from './AppTrash';
 import { CleanupResultsBanner } from '../../components/cleanup/CleanupResultsBanner';
 import {
   CheckCircle2,
@@ -46,8 +48,11 @@ import {
   Zap,
 } from 'lucide-react';
 
+const BIN = isAndroid ? 'Trash' : 'Recycle Bin';
+
 export const CleanupCenterView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState('quick_sweep');
+  const [activeTab, setActiveTab] = useState(isAndroid ? 'plan' : 'quick_sweep');
+  const [trashCount, setTrashCount] = useState<number | undefined>();
   const [sweepCategoryFilter, setSweepCategoryFilter] = useState<string>('all');
   const [sweepSearch, setSweepSearch] = useState('');
   const { requestedCleanupTab, setRequestedCleanupTab } = useUIStore();
@@ -74,6 +79,7 @@ export const CleanupCenterView: React.FC = () => {
     setRiskFilter,
     searchQuery,
     setSearchQuery,
+    executionResponse,
     setConfirmationModalOpen,
     auditRecords,
     auditTotalItems,
@@ -105,7 +111,8 @@ export const CleanupCenterView: React.FC = () => {
     fetchAuditHistory(1);
     fetchForgottenFiles();
     fetchCleanupPlan(selectedSessionId);
-    if (!quickSweepReport && !loadingQuickSweep) {
+    // The quick sweep knows where computers keep caches and build output.
+    if (!isAndroid && !quickSweepReport && !loadingQuickSweep) {
       runQuickSweep();
     }
   }, [
@@ -340,7 +347,7 @@ export const CleanupCenterView: React.FC = () => {
       header: 'Method',
       cell: ({ getValue }) => (
         <Badge variant={getValue() === 'recycle_bin' ? 'success' : 'neutral'} size="sm">
-          {getValue() === 'recycle_bin' ? 'Recycle Bin' : 'Permanent'}
+          {getValue() === 'recycle_bin' ? BIN : 'Permanent'}
         </Badge>
       ),
     },
@@ -382,7 +389,7 @@ export const CleanupCenterView: React.FC = () => {
       header: 'Reversible',
       cell: ({ getValue }) => (
         <span className={`text-2xs tabular-nums ${getValue() ? 'text-success' : 'text-muted'}`}>
-          {getValue() ? 'Yes (Recycle Bin)' : 'No'}
+          {getValue() ? `Yes (${BIN})` : 'No'}
         </span>
       ),
     },
@@ -412,18 +419,20 @@ export const CleanupCenterView: React.FC = () => {
       >
           <SessionSelect value={selectedSessionId} onChange={handleSessionChange} />
 
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              setActiveTab('quick_sweep');
-              runQuickSweep();
-            }}
-            disabled={loadingQuickSweep}
-            icon={<Zap className={`w-3.5 h-3.5 ${loadingQuickSweep ? 'animate-pulse' : ''}`} />}
-          >
-            {loadingQuickSweep ? 'Sweeping...' : 'Quick sweep'}
-          </Button>
+          {!isAndroid && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setActiveTab('quick_sweep');
+                runQuickSweep();
+              }}
+              disabled={loadingQuickSweep}
+              icon={<Zap className={`w-3.5 h-3.5 ${loadingQuickSweep ? 'animate-pulse' : ''}`} />}
+            >
+              {loadingQuickSweep ? 'Sweeping...' : 'Quick sweep'}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -443,8 +452,9 @@ export const CleanupCenterView: React.FC = () => {
       {/* 2. Primary Tabs */}
       <Tabs
         tabs={[
-          { id: 'quick_sweep', label: 'Quick sweep', count: quickSweepReport?.totalItems },
+          ...(isAndroid ? [] : [{ id: 'quick_sweep', label: 'Quick sweep', count: quickSweepReport?.totalItems }]),
           { id: 'plan', label: 'From last scan', count: cleanupPlan?.totalItems },
+          ...(isAndroid ? [{ id: 'trash', label: 'Trash', count: trashCount }] : []),
           { id: 'audit', label: 'Removed items', count: auditTotalItems },
           { id: 'forgotten', label: 'Forgotten files', count: forgottenFiles?.totalItems },
         ]}
@@ -482,7 +492,7 @@ export const CleanupCenterView: React.FC = () => {
             <Card className="p-3 border-accent/40 bg-accent/5">
               <span className="text-2xs text-accent tabular-nums">Selected</span>
               <div className="text-base font-bold text-accent mt-1">
-                {selectedQuickSweepItems.length} items
+                {countOf(selectedQuickSweepItems.length, 'item')}
               </div>
               <div className="text-2xs text-accent/80 tabular-nums mt-0.5">
                 {formatBytes(selectedQuickSweepBytes)}
@@ -635,7 +645,7 @@ export const CleanupCenterView: React.FC = () => {
             </div>
           )}
 
-          <div className="sticky bottom-0 p-3 bg-panel/95 backdrop-blur-md border border-border rounded-lg flex items-center justify-between z-20 px-4 shadow-lg">
+          <div className="sticky bottom-0 p-3 bg-panel/95 backdrop-blur-md border border-border rounded-lg flex flex-wrap items-center justify-between gap-2 z-20 px-4 shadow-lg">
             <div className="flex items-center gap-4 text-xs">
               <span className="text-secondary">
                 Selected:{' '}
@@ -667,7 +677,7 @@ export const CleanupCenterView: React.FC = () => {
             <Card className="p-3">
               <span className="text-2xs text-secondary tabular-nums">Safe to clean up</span>
               <div className="text-base font-bold text-success mt-1">
-                {cleanupPlan?.safeItems ?? 0} items
+                {countOf(cleanupPlan?.safeItems ?? 0, 'item')}
               </div>
               <div className="text-2xs text-muted tabular-nums mt-0.5">
                 {formatBytes(cleanupPlan?.safeBytes ?? 0)}
@@ -677,7 +687,7 @@ export const CleanupCenterView: React.FC = () => {
             <Card className="p-3">
               <span className="text-2xs text-secondary tabular-nums">Check first</span>
               <div className="text-base font-bold text-warning mt-1">
-                {cleanupPlan?.reviewRequiredItems ?? 0} items
+                {countOf(cleanupPlan?.reviewRequiredItems ?? 0, 'item')}
               </div>
               <div className="text-2xs text-muted tabular-nums mt-0.5">
                 {formatBytes(cleanupPlan?.reviewRequiredBytes ?? 0)}
@@ -687,7 +697,7 @@ export const CleanupCenterView: React.FC = () => {
             <Card className="p-3">
               <span className="text-2xs text-secondary tabular-nums">System</span>
               <div className="text-base font-bold text-primary mt-1">
-                {cleanupPlan?.blockedItems ?? 0} items
+                {countOf(cleanupPlan?.blockedItems ?? 0, 'item')}
               </div>
               <div className="text-2xs text-muted mt-0.5">Cannot be removed</div>
             </Card>
@@ -695,7 +705,7 @@ export const CleanupCenterView: React.FC = () => {
             <Card className="p-3 border-accent/40 bg-accent/5">
               <span className="text-2xs text-accent tabular-nums">Selected</span>
               <div className="text-base font-bold text-accent mt-1">
-                {selectedCandidates.length} items
+                {countOf(selectedCandidates.length, 'item')}
               </div>
               <div className="text-2xs text-accent/80 tabular-nums mt-0.5">
                 {formatBytes(selectedBytes)}
@@ -840,9 +850,14 @@ export const CleanupCenterView: React.FC = () => {
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 truncate">
-                            <span className="font-semibold text-primary text-xs truncate">
+                            <button
+                              type="button"
+                              onClick={() => usePreviewStore.getState().open(candidate.path)}
+                              title="Preview"
+                              className="truncate text-xs font-semibold text-primary hover:underline"
+                            >
                               {candidate.name}
-                            </span>
+                            </button>
                             <Badge variant="neutral" size="sm">
                               {categoryLabel(candidate.category)}
                             </Badge>
@@ -891,11 +906,11 @@ export const CleanupCenterView: React.FC = () => {
           )}
 
           {/* Sticky Bottom Action Bar */}
-          <div className="sticky bottom-0 p-3 bg-panel/95 backdrop-blur-md border border-border rounded-lg flex items-center justify-between z-20 px-4 shadow-lg">
+          <div className="sticky bottom-0 p-3 bg-panel/95 backdrop-blur-md border border-border rounded-lg flex flex-wrap items-center justify-between gap-2 z-20 px-4 shadow-lg">
             <div className="flex items-center gap-4 text-xs">
               <span className="text-secondary">
                 Selected for cleanup:{' '}
-                <strong className="text-primary tabular-nums">{selectedCandidates.length}</strong> items
+                <strong className="text-primary tabular-nums">{countOf(selectedCandidates.length, 'item')}</strong>
               </span>
               <span className="text-secondary">
                 Total recoverable space:{' '}
@@ -913,6 +928,13 @@ export const CleanupCenterView: React.FC = () => {
               Review & Execute Cleanup ({selectedCandidates.length})
             </Button>
           </div>
+        </div>
+      )}
+
+      {/* Stays mounted so its tab can show a count. */}
+      {isAndroid && (
+        <div hidden={activeTab !== 'trash'}>
+          <AppTrash refreshKey={executionResponse} onCount={setTrashCount} />
         </div>
       )}
 
@@ -968,7 +990,7 @@ export const CleanupCenterView: React.FC = () => {
       {/* TAB 3: FORGOTTEN FILES HEURISTICS */}
       {activeTab === 'forgotten' && (
         <Card className="p-4 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border">
             <div>
               <h2 className="text-xs font-semibold text-primary">Files you have not opened in a while</h2>
               <p className="text-2xs text-secondary mt-0.5">
@@ -1019,7 +1041,7 @@ export const CleanupCenterView: React.FC = () => {
           {forgottenFiles && forgottenFiles.totalPages > 1 && (
             <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-secondary tabular-nums">
               <span>
-                Page {forgottenFiles.page} of {forgottenFiles.totalPages} ({forgottenFiles.totalItems} items)
+                Page {forgottenFiles.page} of {forgottenFiles.totalPages} ({countOf(forgottenFiles.totalItems, 'item')})
               </span>
               <div className="flex items-center gap-1.5">
                 <Button
@@ -1051,9 +1073,6 @@ export const CleanupCenterView: React.FC = () => {
           )}
         </Card>
       )}
-
-      {/* Confirmation Modal */}
-      <CleanupConfirmationModal />
     </div>
   );
 };

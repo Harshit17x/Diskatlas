@@ -47,7 +47,8 @@ export const FolderToolbar: React.FC<Omit<FolderChartProps, 'data'> & { children
     <nav aria-label="Folder" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-xs">
       {breadcrumbs.map((crumb, i) => {
         const isLast = i === breadcrumbs.length - 1;
-        const label = crumb.split(/[/\\]/).filter(Boolean).pop() || 'All files';
+        const isPhoneStorage = crumb === '/storage/emulated/0';
+        const label = isPhoneStorage ? 'Internal storage' : crumb.split(/[/\\]/).filter(Boolean).pop() || 'All files';
         return (
           <React.Fragment key={crumb}>
             {i > 0 && <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-muted" />}

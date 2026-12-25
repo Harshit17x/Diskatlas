@@ -19,7 +19,6 @@ import { safeInvoke } from '../../utils/tauri';
 import { useAnalysisStore } from '../../stores/analysisStore';
 import { useCleanupStore } from '../../stores/cleanupStore';
 import { useHistoryStore } from '../../stores/historyStore';
-import { CleanupConfirmationModal } from '../../components/cleanup/CleanupConfirmationModal';
 import { CleanupResultsBanner } from '../../components/cleanup/CleanupResultsBanner';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
@@ -595,8 +594,6 @@ export const ApplicationsView: React.FC = () => {
           />
         </div>
       )}
-
-      <CleanupConfirmationModal />
     </div>
   );
 };

@@ -118,6 +118,11 @@ button:not(:disabled) {
   border: 3px solid transparent;
 }
 
+/* Fingers scroll without a bar, and a phone has no width to spare for one. */
+@media (max-width: 767px) {
+  ::-webkit-scrollbar { display: none; }
+}
+
 *:focus-visible {
   outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;

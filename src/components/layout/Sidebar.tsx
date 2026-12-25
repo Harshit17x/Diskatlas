@@ -1,61 +1,10 @@
 import React from 'react';
-import {
-  LayoutGrid,
-  FolderTree,
-  PieChart,
-  Lightbulb,
-  Terminal,
-  EyeOff,
-  AppWindow,
-  Copy,
-  Sparkles,
-  History,
-  Settings,
-  PanelLeftClose,
-  PanelLeftOpen,
-  type LucideIcon,
-} from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
-import type { ActiveTab } from '../../types/ui';
 import { hasOverlayTitleBar } from '../../utils/platform';
 import { SlidingPill } from '../common/SlidingPill';
 import { Logo } from './Logo';
-
-interface NavEntry {
-  id: ActiveTab;
-  label: string;
-  icon: LucideIcon;
-  shortcut: string;
-}
-
-const NAV_GROUPS: { title: string; items: NavEntry[] }[] = [
-  {
-    title: 'Overview',
-    items: [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, shortcut: '⌘1' },
-      { id: 'explorer', label: 'Drive Explorer', icon: FolderTree, shortcut: '⌘2' },
-      { id: 'analysis', label: 'Storage Analysis', icon: PieChart, shortcut: '⌘3' },
-    ],
-  },
-  {
-    title: 'Find space',
-    items: [
-      { id: 'intelligence', label: 'Recommendations', icon: Lightbulb, shortcut: '⌘4' },
-      { id: 'developer', label: 'Developer Storage', icon: Terminal, shortcut: '⌘5' },
-      { id: 'hidden', label: 'Hidden Files', icon: EyeOff, shortcut: '⌘6' },
-      { id: 'applications', label: 'Applications', icon: AppWindow, shortcut: '⌘7' },
-      { id: 'duplicates', label: 'Duplicate Finder', icon: Copy, shortcut: '⌘8' },
-      { id: 'cleanup', label: 'Cleanup Center', icon: Sparkles, shortcut: '⌘9' },
-    ],
-  },
-  {
-    title: 'App',
-    items: [
-      { id: 'history', label: 'History', icon: History, shortcut: '⌘0' },
-      { id: 'settings', label: 'Settings', icon: Settings, shortcut: '⌘,' },
-    ],
-  },
-];
+import { NAV_GROUPS } from './navigation';
 
 export const Sidebar: React.FC = () => {
   const { activeTab, setActiveTab, sidebarCollapsed: collapsed, toggleSidebar } = useUIStore();
@@ -63,7 +12,7 @@ export const Sidebar: React.FC = () => {
 
   return (
     <aside
-      className={`flex flex-shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-300 ease-out ${
+      className={`hidden flex-shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-300 ease-out md:flex ${
         collapsed ? 'w-[84px]' : 'w-60'
       }`}
     >

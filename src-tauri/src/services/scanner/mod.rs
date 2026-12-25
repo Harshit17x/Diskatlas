@@ -492,7 +492,8 @@ mod tests {
         let page = manager
             .get_files(Some(&session_id), 1, 10, None, Some("size".into()), Some(true), &db_pool)
             .unwrap();
-        assert_eq!(page.total_count + page.small_file_count, summary.total_files);
+        // Files counted just before the cancellation may not have been written yet.
+        assert!(page.total_count + page.small_file_count <= summary.total_files);
 
         let _ = fs::remove_dir_all(&temp_base);
     }

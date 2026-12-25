@@ -54,6 +54,11 @@ export function formatNumber(count: number): string {
   return new Intl.NumberFormat().format(count);
 }
 
+/** A count with its word: "1 item", "3 items". */
+export function countOf(count: number, word: string): string {
+  return `${formatNumber(count)} ${word}${count === 1 ? '' : 's'}`;
+}
+
 /**
  * Formats duration milliseconds into elapsed human-readable clock format (e.g. "2m 14s", "45s")
  */

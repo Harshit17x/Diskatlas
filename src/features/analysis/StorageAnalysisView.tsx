@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { driveName, useDriveStore } from '../../stores/driveStore';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { categoryColor, categoryLabel } from '../../utils/categories';
@@ -40,6 +41,7 @@ import {
 } from 'lucide-react';
 
 export const StorageAnalysisView: React.FC = () => {
+  const drives = useDriveStore((s) => s.drives);
   const [activeTab, setActiveTab] = useState('categories');
   const [isOverrideModalOpen, setIsOverrideModalOpen] = useState(false);
   const [overridePattern, setOverridePattern] = useState('');
@@ -387,7 +389,7 @@ export const StorageAnalysisView: React.FC = () => {
 
       {/* 3. Top Metrics Banner */}
       {activeProfile && (
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Card padding="md">
             <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Total size</span>
             <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
@@ -417,7 +419,7 @@ export const StorageAnalysisView: React.FC = () => {
           <Card padding="md">
             <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Drive</span>
             <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1 truncate">
-              {activeProfile.driveId}
+              {driveName(drives, activeProfile.driveId)}
             </div>
             <span className="mt-1 block text-2xs text-muted tabular-nums">From this scan</span>
           </Card>
@@ -850,7 +852,7 @@ export const StorageAnalysisView: React.FC = () => {
               onChange={(e) => setOverrideCategory(e.target.value)}
               className="w-full bg-elevated border border-border rounded px-3 py-2 text-xs text-primary focus:outline-none focus:border-accent"
             >
-              <option value="os">macOS & system</option>
+              <option value="os">{categoryLabel('os')}</option>
               <option value="applications">Applications</option>
               <option value="developer">Developer</option>
               <option value="temporary">Temporary files</option>

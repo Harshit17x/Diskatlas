@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { Header } from '../components/layout/Header';
+import { MobileNav } from '../components/layout/MobileNav';
 import { Sidebar } from '../components/layout/Sidebar';
 import { NoticeBar } from '../components/common/NoticeBar';
 import { CommandPalette } from '../components/layout/CommandPalette';
@@ -16,15 +17,20 @@ import { CleanupCenterView } from '../features/cleanup/CleanupCenterView';
 import { StorageHistoryView } from '../features/history/StorageHistoryView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { DriveDetailsModal } from '../features/drives/DriveDetailsModal';
+import { CleanupConfirmationModal } from '../components/cleanup/CleanupConfirmationModal';
+import { FilePreview } from '../components/common/FilePreview';
 import { ScanModal } from '../features/scanner/ScanModal';
 import { useUIStore } from '../stores/uiStore';
 import { useDriveStore } from '../stores/driveStore';
 import { useScanStore } from '../stores/scanStore';
+import { useBackButton } from '../utils/useBackButton';
 
 export const App: React.FC = () => {
   const { activeTab, setActiveTab } = useUIStore();
   const { fetchDrives, fetchSystemInfo, fetchDbHealth } = useDriveStore();
   const { setupEventListeners } = useScanStore();
+
+  useBackButton();
 
   // Initial core system discovery
   useEffect(() => {
@@ -150,14 +156,17 @@ export const App: React.FC = () => {
       <NoticeBar />
       <DriveDetailsModal />
       <ScanModal />
+      <CleanupConfirmationModal />
+      <FilePreview />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <main key={activeTab} className="flex-1 overflow-y-auto px-8 py-7">
+        <main key={activeTab} className="flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
           <div className="page-enter mx-auto max-w-6xl">
             <ErrorBoundary>{renderContent()}</ErrorBoundary>
           </div>
         </main>
+        <MobileNav />
       </div>
     </div>
   );

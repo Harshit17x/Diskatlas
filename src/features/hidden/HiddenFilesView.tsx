@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { isAndroid } from '../../utils/platform';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
 import { Card } from '../../components/common/Card';
@@ -169,7 +170,11 @@ export const HiddenFilesView: React.FC = () => {
       {/* 1. Header & Actions */}
       <PageHeader
         title="Hidden Files"
-        description="Dotfiles and app data Finder does not show. System files are listed but can never be removed."
+        description={
+          isAndroid
+            ? 'Files and folders whose name starts with a dot. File apps usually do not show them.'
+            : 'Dotfiles and app data Finder does not show. System files are listed but can never be removed.'
+        }
       >
           <SessionSelect value={selectedSessionId} onChange={handleSessionChange} />
 
@@ -185,7 +190,7 @@ export const HiddenFilesView: React.FC = () => {
       </PageHeader>
 
       {/* 3. Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Total hidden</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
@@ -204,7 +209,7 @@ export const HiddenFilesView: React.FC = () => {
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {hiddenFiles || !hiddenFilesLoading ? formatBytes(hiddenFiles?.systemProtectedBytes ?? 0) : '—'}
           </div>
-          <span className="mt-1 block text-2xs text-muted">Used by macOS or Windows</span>
+          <span className="mt-1 block text-2xs text-muted">{isAndroid ? 'Used by Android' : 'Used by macOS or Windows'}</span>
         </Card>
 
         <Card padding="md">

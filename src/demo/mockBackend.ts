@@ -6,6 +6,8 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type {
+  ExecuteDirectCleanupRequest,
+  FilePreview,
   CleanupItemCandidate,
   DuplicateGroup,
   HierarchicalNode,
@@ -248,6 +250,27 @@ const drive = {
   usedPercent: ((CAPACITY - FREE) / CAPACITY) * 100, driveType: 'internalSsd', volumeId: 'DEMO-0001', isRemovable: false, isSystem: true, isReadOnly: false,
 };
 
+/** Made-up contents: a drawn landscape for pictures and videos, a few lines for text. */
+function preview(path: string): FilePreview {
+  const name = path.split('/').pop() ?? path;
+  const node = all.find((n) => n.path === path);
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+  const base = { path, name, sizeBytes: node?.value ?? 84 * MB, modifiedAt: Date.now() / 1000 - 40 * 86_400, inCloud: false, isDirectory: false, dataUrl: null, text: null, isCut: false, entries: [], canOpen: false };
+  if (node?.children?.length) {
+    return { ...base, kind: 'folder', isDirectory: true, entries: node.children.map((c) => ({ name: c.name, isDirectory: !!c.children?.length, sizeBytes: c.children?.length ? null : c.value })) };
+  }
+  if (!ext) {
+    const entries = ['debug', 'release', 'index.json', 'notes.md'].map((n, i) => ({ name: n, isDirectory: i < 2, sizeBytes: i < 2 ? null : 40_000 / i }));
+    return { ...base, kind: 'folder', isDirectory: true, entries };
+  }
+  if (['log', 'txt', 'csv', 'json', 'md'].includes(ext)) {
+    return { ...base, kind: 'text', text: 'time,room,temperature\n09:00,kitchen,21.4\n09:05,kitchen,21.5\n09:10,hall,19.8\n', isCut: true };
+  }
+  if (['zip', 'dmg', 'apk', 'xip', 'iso', 'bin'].includes(ext)) return { ...base, kind: 'none' };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="#9cc7e4"/><circle cx="610" cy="130" r="48" fill="#fbe3a1"/><path d="M0 380 210 170l150 150 120-100 320 210v70H0Z" fill="#48657a"/><path d="M0 430q200-70 400 0t400 0v70H0Z" fill="#274253"/></svg>`;
+  return { ...base, kind: ext === 'pdf' ? 'document' : ['mp4', 'mov', 'mkv'].includes(ext) ? 'video' : 'image', dataUrl: `data:image/svg+xml,${encodeURIComponent(svg)}`, canOpen: true };
+}
+
 type Args = Record<string, unknown> & { query?: Record<string, unknown> };
 
 const commands: Record<string, (args: Args) => unknown> = {
@@ -276,6 +299,22 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   export_scan: ({ format }) => ({ path: `${HOME}/Downloads/DiskAtlas 2026-12-24.${format}`, folders: all.length - fileItems.length, files: fileItems.length }),
   get_disk_access: () => 'limited',
+  preview_file: ({ path }) => preview(path as string),
+  open_file: () => null,
+  execute_direct_cleanup: ({ request }) => {
+    const { batchId, items, useRecycleBin } = request as ExecuteDirectCleanupRequest;
+    return {
+      batchId, totalAttempted: items.length, successfulCount: items.length, failedCount: 0,
+      bytesReclaimed: items.reduce((sum, i) => sum + i.sizeBytes, 0),
+      results: items.map((i) => ({ ...i, status: 'success', cleanupMethod: useRecycleBin ? 'recycle_bin' : 'permanent_delete', isReversible: useRecycleBin })),
+    };
+  },
+  get_app_trash: () => [
+    { id: 't1', name: 'old-setup.apk', originalPath: '/storage/emulated/0/Download/old-setup.apk', sizeBytes: 84 * MB, trashedAt: Date.now() / 1000 - 3600, isDirectory: false, contentPath: '/storage/emulated/0/.DiskAtlasTrash/t1/content/old-setup.apk' },
+    { id: 't2', name: 'Trip 2023', originalPath: '/storage/emulated/0/Movies/Trip 2023', sizeBytes: 1.9 * GB, trashedAt: Date.now() / 1000 - 86_400, isDirectory: true, contentPath: '/storage/emulated/0/.DiskAtlasTrash/t2/content/Trip 2023' },
+  ],
+  restore_app_trash: () => null,
+  delete_app_trash: () => 1,
   get_folder_changes: () => ({ previousScanAt: sessions[1].startedAt, sizeDeltaBytes: sessions[0].totalBytes - sessions[1].totalBytes, folders: folderChanges }),
   compare_scans: ({ baselineSessionId, targetSessionId }) => {
     const [before, after] = [baselineSessionId, targetSessionId].map((id) => sessions.find((s) => s.id === id) ?? sessions[0]);

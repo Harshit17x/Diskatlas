@@ -1753,6 +1753,18 @@ impl ScanEngine {
             }
         }
 
+        #[cfg(target_os = "android")]
+        {
+            // Android closes the private folders of other apps to everyone, so reading them can only
+            // fail. DiskAtlas's own trash is shown apart.
+            if path_str.ends_with("/Android/data")
+                || path_str.ends_with("/Android/obb")
+                || path.file_name().is_some_and(|name| name == crate::services::trash_bin::FOLDER)
+            {
+                return true;
+            }
+        }
+
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             if path_str.starts_with("/proc")

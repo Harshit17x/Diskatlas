@@ -9,7 +9,8 @@ dist-ssr
 
 # Rust & Tauri
 src-tauri/target
-src-tauri/gen
+src-tauri/gen/*
+!src-tauri/gen/android
 
 # Local database & state
 .diskatlas_data

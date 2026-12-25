@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { usePreviewStore } from '../../stores/previewStore';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { categoryLabel } from '../../utils/categories';
 import { Badge } from '../common/Badge';
 import { useCleanupStore } from '../../stores/cleanupStore';
-import { formatBytes } from '../../utils/formatters';
+import { formatBytes, countOf } from '../../utils/formatters';
+import { isAndroid } from '../../utils/platform';
 import {
   AlertTriangle,
   Trash2,
@@ -15,6 +17,8 @@ import {
   FileText,
   AlertOctagon,
 } from 'lucide-react';
+
+const PHRASE = 'CONFIRM_CLEANUP';
 
 export const CleanupConfirmationModal: React.FC = () => {
   const {
@@ -49,7 +53,10 @@ export const CleanupConfirmationModal: React.FC = () => {
   const cloudSyncedItems = selectedCandidates.filter((c) => c.isCloudSynced);
   const reviewRequiredItems = selectedCandidates.filter((c) => c.group === 'review_required');
 
-  const isConfirmed = inputPhrase.trim() === 'CONFIRM_CLEANUP';
+  const isConfirmed = inputPhrase.trim() === PHRASE;
+  const isFromPreview = pendingDirectCleanup?.source === 'preview';
+  // Typing is awkward on a phone, and too much for one file that can be put back.
+  const canTickToConfirm = useRecycleBin && (isAndroid || isFromPreview);
 
   const handleClose = () => {
     if (executingCleanup) return;
@@ -98,7 +105,7 @@ export const CleanupConfirmationModal: React.FC = () => {
               )
             }
           >
-            {executingCleanup ? 'Cleaning up...' : 'Move items'}
+            {executingCleanup ? 'Cleaning up...' : useRecycleBin ? 'Move items' : 'Delete for good'}
           </Button>
         </div>
       }
@@ -117,11 +124,11 @@ export const CleanupConfirmationModal: React.FC = () => {
           <div>
             <span className="text-2xs text-secondary tabular-nums">Items</span>
             <div className="text-base font-semibold text-primary mt-0.5">
-              {selectedCandidates.length} items
+              {countOf(selectedCandidates.length, 'item')}
             </div>
           </div>
           <div>
-            <span className="text-2xs text-secondary tabular-nums">Space freed</span>
+            <span className="text-2xs text-secondary tabular-nums">{isAndroid && useRecycleBin ? 'Size' : 'Space freed'}</span>
             <div className="text-base font-semibold text-accent mt-0.5">
               {formatBytes(totalReclaimableBytes)}
             </div>
@@ -141,7 +148,11 @@ export const CleanupConfirmationModal: React.FC = () => {
               <input
                 type="checkbox"
                 checked={useRecycleBin}
-                onChange={(e) => setUseRecycleBin(e.target.checked)}
+                onChange={(e) => {
+                  setUseRecycleBin(e.target.checked);
+                  // Agreeing to one is not agreeing to the other.
+                  setInputPhrase('');
+                }}
                 className="sr-only peer"
               />
               <div className="w-9 h-5 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-success"></div>
@@ -150,7 +161,9 @@ export const CleanupConfirmationModal: React.FC = () => {
           <p className="text-2xs text-secondary leading-relaxed">
             {useRecycleBin ? (
               <span className="text-success">
-                You can put items back from the Trash.
+                {isAndroid
+                  ? 'You can put items back from the Trash tab. The space is free once you empty it.'
+                  : 'You can put items back from the Trash.'}
               </span>
             ) : (
               <span className="text-danger font-semibold">
@@ -166,7 +179,7 @@ export const CleanupConfirmationModal: React.FC = () => {
             <CloudOff className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <span className="font-semibold text-warning">
-                {cloudSyncedItems.length} items are synced to the cloud
+                {countOf(cloudSyncedItems.length, 'item')} {cloudSyncedItems.length === 1 ? 'is' : 'are'} synced to the cloud
               </span>
               <p className="text-2xs text-secondary">
                 Removing them here also removes them from OneDrive, Google Drive, Dropbox or iCloud, and from your other devices.
@@ -176,12 +189,12 @@ export const CleanupConfirmationModal: React.FC = () => {
         )}
 
         {/* 4. Review Required Notice */}
-        {reviewRequiredItems.length > 0 && (
+        {reviewRequiredItems.length > 0 && !isFromPreview && (
           <div className="p-3 bg-elevated border border-border rounded flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <span className="font-semibold text-primary">
-                Check {reviewRequiredItems.length} items first
+                Check {countOf(reviewRequiredItems.length, 'item')} first
               </span>
               <p className="text-2xs text-secondary">
                 You may need to build or download them again later.
@@ -199,7 +212,12 @@ export const CleanupConfirmationModal: React.FC = () => {
           <div className="max-h-44 overflow-y-auto border border-border rounded divide-y divide-border bg-elevated">
             {selectedCandidates.map((c) => (
               <div key={c.id} className="p-2 flex items-center justify-between gap-3 text-xs">
-                <div className="min-w-0 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => usePreviewStore.getState().open(c.path)}
+                  title="Preview"
+                  className="flex min-w-0 items-center gap-2 text-left hover:underline"
+                >
                   <FileText className="w-3.5 h-3.5 text-muted shrink-0" />
                   <div className="truncate">
                     <span className="font-medium text-primary block truncate">{c.name}</span>
@@ -207,7 +225,7 @@ export const CleanupConfirmationModal: React.FC = () => {
                       {c.path}
                     </span>
                   </div>
-                </div>
+                </button>
                 <div className="flex items-center gap-2 shrink-0">
                   <Badge variant="neutral" size="sm">
                     {categoryLabel(c.category)}
@@ -229,20 +247,36 @@ export const CleanupConfirmationModal: React.FC = () => {
               Confirm
             </span>
           </div>
-          <p className="text-2xs text-secondary">
-            To go ahead, type{' '}
-            <code className="text-accent bg-panel px-1.5 py-0.5 rounded font-semibold tabular-nums tracking-tight">
-              CONFIRM_CLEANUP
-            </code>{' '}
-            below:
-          </p>
-          <input
-            type="text"
-            value={inputPhrase}
-            onChange={(e) => setInputPhrase(e.target.value)}
-            placeholder="Type CONFIRM_CLEANUP here"
-            className="w-full bg-panel border border-border rounded px-3 py-1.5 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
-          />
+          {canTickToConfirm ? (
+            <label className="flex items-center gap-3 py-1 text-xs">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                checked={isConfirmed}
+                onChange={(e) => setInputPhrase(e.target.checked ? PHRASE : '')}
+              />
+              {isFromPreview ? 'I do not need this file' : 'I checked this list'}
+            </label>
+          ) : (
+            <>
+              <p className="text-2xs text-secondary">
+                To go ahead, type{' '}
+                <code className="text-accent bg-panel px-1.5 py-0.5 rounded font-semibold tabular-nums tracking-tight">
+                  CONFIRM_CLEANUP
+                </code>{' '}
+                below:
+              </p>
+              <input
+                type="text"
+                value={inputPhrase}
+                onChange={(e) => setInputPhrase(e.target.value)}
+                placeholder="Type CONFIRM_CLEANUP here"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                className="w-full bg-panel border border-border rounded px-3 py-1.5 text-xs text-primary tabular-nums focus:outline-none focus:border-accent"
+              />
+            </>
+          )}
         </div>
       </div>
     </Modal>

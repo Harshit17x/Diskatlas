@@ -17,8 +17,9 @@ export interface PendingDirectCleanup {
   title: string;
   sessionId?: string | null;
   items: CleanupItemCandidate[];
-  source: 'quick_sweep' | 'applications';
-  onSuccess?: () => void;
+  source: 'quick_sweep' | 'applications' | 'preview';
+  /** Called with the results. Items can still have failed. */
+  onSuccess?: (response: ExecuteCleanupResponse) => void;
 }
 
 interface CleanupState {
@@ -219,6 +220,8 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
   openDirectCleanupConfirmation: (opts: PendingDirectCleanup) => {
     set({
       pendingDirectCleanup: opts,
+      // Every new request starts with the choice that can be undone.
+      useRecycleBin: true,
       error: null,
       confirmationModalOpen: true,
     });
@@ -295,7 +298,8 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
       const onSuccess = pendingDirectCleanup.onSuccess;
       const source = pendingDirectCleanup.source;
       set({
-        executionResponse: res.data,
+        // A file deleted from its preview gets a short message instead of the results banner.
+        executionResponse: source === 'preview' ? null : res.data,
         executingCleanup: false,
         confirmationModalOpen: false,
         pendingDirectCleanup: null,
@@ -305,7 +309,7 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
       if (source === 'quick_sweep') {
         await runQuickSweep();
       }
-      onSuccess?.();
+      onSuccess?.(res.data);
       import('./driveStore').then(({ useDriveStore }) => {
         useDriveStore.getState().fetchDrives();
         useDriveStore.getState().fetchDbHealth();

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 // Adds .transition(); release builds drop it unless it is imported by name.
 import 'd3-transition';
+import { usePreviewStore } from '../../stores/previewStore';
 import type { HierarchicalNode } from '../../types/bindings';
 import { categoryColor } from '../../utils/categories';
 import { formatBytes } from '../../utils/formatters';
@@ -23,7 +24,8 @@ interface TreemapProps extends FolderChartProps {
 
 type Tile = d3.HierarchyRectangularNode<HierarchicalNode>;
 
-const canOpen = (tile: Tile) => tile.data.isDirectory && !tile.data.isSynthetic;
+/** Folders open in the map and files open their preview. Sums of small files do neither. */
+const canOpen = (tile: Tile) => !tile.data.isSynthetic;
 
 /** Every folder as a box sized by the space it uses. Opening one zooms into it. */
 export const TreemapChart: React.FC<TreemapProps> = ({ data, maxDepth, onSetMaxDepth, ...nav }) => {
@@ -73,6 +75,7 @@ export const TreemapChart: React.FC<TreemapProps> = ({ data, maxDepth, onSetMaxD
 
     const open = (tile: Tile) => {
       if (!canOpen(tile)) return;
+      if (!tile.data.isDirectory) return usePreviewStore.getState().open(tile.data.path);
       zoomFrom.current = { x: tile.x0, y: tile.y0, w: tile.x1 - tile.x0, h: tile.y1 - tile.y0 };
       onDrillDown(tile.data.path);
     };

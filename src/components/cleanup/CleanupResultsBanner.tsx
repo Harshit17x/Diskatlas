@@ -1,6 +1,7 @@
 import React from 'react';
 import { useCleanupStore } from '../../stores/cleanupStore';
-import { formatBytes } from '../../utils/formatters';
+import { formatBytes, countOf } from '../../utils/formatters';
+import { isAndroid } from '../../utils/platform';
 import { CheckCircle2, AlertTriangle, X, ShieldAlert } from 'lucide-react';
 
 export const CleanupResultsBanner: React.FC = () => {
@@ -9,6 +10,7 @@ export const CleanupResultsBanner: React.FC = () => {
   if (!executionResponse) return null;
 
   const { successfulCount, failedCount, bytesReclaimed, results } = executionResponse;
+  const inAppTrash = isAndroid && results.some((r) => r.cleanupMethod === 'recycle_bin' && r.status === 'success');
   const blockedItems = results.filter((r) => r.status === 'blocked_security');
 
   return (
@@ -26,11 +28,14 @@ export const CleanupResultsBanner: React.FC = () => {
           )}
           <div>
             <h3 className="text-sm font-semibold text-primary">
-              Cleanup Completed: Reclaimed {formatBytes(bytesReclaimed)}
+              {inAppTrash
+                ? `Moved ${formatBytes(bytesReclaimed)} to the trash`
+                : `Cleanup Completed: Reclaimed ${formatBytes(bytesReclaimed)}`}
             </h3>
             <p className="text-xs text-secondary mt-0.5">
-              {successfulCount} items successfully removed
-              {failedCount > 0 && `, ${failedCount} items failed or were blocked`}
+              {countOf(successfulCount, 'item')} successfully removed
+              {failedCount > 0 && `, ${countOf(failedCount, 'item')} failed or were blocked`}
+              {inAppTrash && '. Empty the trash to free the space.'}
             </p>
           </div>
         </div>

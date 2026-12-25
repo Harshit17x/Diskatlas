@@ -3,6 +3,7 @@ pub mod error;
 pub mod models;
 pub mod services;
 pub mod storage;
+#[cfg(desktop)]
 pub mod tui;
 
 use std::path::PathBuf;
@@ -23,7 +24,10 @@ use crate::commands::{
     database::{get_database_health, vacuum_database, verify_database_integrity},
     developer::{get_developer_storage, get_docker_storage, get_global_tool_caches},
     drives::{get_drive_details, get_drives, list_drives},
-    files::{export_scan, get_disk_access, open_disk_access_settings, reveal_path, search_scan},
+    files::{
+        delete_app_trash, export_scan, get_app_trash, get_disk_access, open_disk_access_settings,
+        open_file, preview_file, restore_app_trash, reveal_path, search_scan,
+    },
     history::{
         compare_scans, create_manual_snapshot, delete_scan_session, get_folder_changes,
         get_scan_sessions,
@@ -31,7 +35,7 @@ use crate::commands::{
     },
     intelligence::{get_storage_intelligence, get_storage_recommendations},
     scanner::{cancel_scan, get_scan_files, get_scan_progress, pause_scan, resume_scan, start_scan},
-    system::get_system_info,
+    system::{get_system_info, leave_app, set_dark_bars},
     visualization::{get_hierarchical_tree, get_storage_analytics},
     cleanup::{
         execute_cleanup, execute_direct_cleanup, get_cleanup_audit_history, get_cleanup_plan,
@@ -41,6 +45,7 @@ use crate::commands::{
 use crate::services::scanner::ScanManager;
 use crate::storage::{migrator::Migrator, DbPool};
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 1. Initialize structured logging
     tracing_subscriber::registry()
@@ -50,7 +55,11 @@ pub fn run() {
 
     info!("Starting DiskAtlas Desktop Core...");
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(services::android::plugin());
+
+    builder
         .setup(|app| {
             // 2. Resolve database storage directory with portable fallback
             let primary_dir = app
@@ -105,6 +114,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_system_info,
+            set_dark_bars,
+            leave_app,
             get_drives,
             get_drive_details,
             list_drives,
@@ -127,8 +138,13 @@ pub fn run() {
             search_scan,
             export_scan,
             reveal_path,
+            preview_file,
+            open_file,
             get_disk_access,
             open_disk_access_settings,
+            get_app_trash,
+            restore_app_trash,
+            delete_app_trash,
             get_storage_analysis,
             classify_session,
             get_category_files,
@@ -158,6 +174,7 @@ pub fn run() {
         .expect("error while running DiskAtlas desktop application");
 }
 
+#[cfg(desktop)]
 pub fn run_tui(target_path: Option<PathBuf>) {
     tui::launch_tui(target_path);
 }

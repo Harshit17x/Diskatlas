@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import type { ActiveTab } from '../types/ui';
+import { isAndroid, isDesktopApp } from '../utils/platform';
+import { safeInvoke } from '../utils/tauri';
 import { applyTheme, type RevealOrigin } from '../utils/theme';
 
 export type ThemeMode = 'light' | 'dark';
@@ -33,7 +35,8 @@ const systemDark =
 
 const loadPreference = (): ThemePreference => {
   const saved = typeof window !== 'undefined' ? localStorage.getItem(THEME_KEY) : null;
-  return saved === 'dark' || saved === 'system' ? saved : 'light';
+  if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+  return isAndroid ? 'system' : 'light';
 };
 
 const resolveTheme = (preference: ThemePreference): ThemeMode => {
@@ -41,9 +44,15 @@ const resolveTheme = (preference: ThemePreference): ThemeMode => {
   return systemDark?.matches ? 'dark' : 'light';
 };
 
+/** Android draws the bars around the page itself. */
+const paintSystemBars = (theme: ThemeMode) => {
+  if (isAndroid && isDesktopApp) void safeInvoke('set_dark_bars', { dark: theme === 'dark' });
+};
+
 const initialPreference = loadPreference();
 if (typeof document !== 'undefined') {
   document.documentElement.classList.toggle('dark', resolveTheme(initialPreference) === 'dark');
+  paintSystemBars(resolveTheme(initialPreference));
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -65,12 +74,13 @@ export const useUIStore = create<UIState>((set, get) => ({
     const theme = resolveTheme(themePreference);
     localStorage.setItem(THEME_KEY, themePreference);
     applyTheme(theme === 'dark', origin);
+    paintSystemBars(theme);
     set({ theme, themePreference });
   },
   toggleTheme: (origin) => get().setTheme(get().theme === 'light' ? 'dark' : 'light', origin),
 }));
 
-// Follow macOS or Windows when it changes between light and dark.
+// Follow the system when it changes between light and dark.
 systemDark?.addEventListener('change', () => {
   const { themePreference, setTheme } = useUIStore.getState();
   if (themePreference === 'system') setTheme('system');

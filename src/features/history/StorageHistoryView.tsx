@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { DEVICE } from '../../utils/platform';
 import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { categoryLabel } from '../../utils/categories';
@@ -10,7 +11,7 @@ import { Modal } from '../../components/common/Modal';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { ScanSessionRecord, ScanStatus } from '../../types/bindings';
 import { useHistoryStore } from '../../stores/historyStore';
-import { useDriveStore } from '../../stores/driveStore';
+import { driveName, useDriveStore } from '../../stores/driveStore';
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import {
   Camera,
@@ -166,7 +167,7 @@ export const StorageHistoryView: React.FC = () => {
       header: 'Drive',
       cell: ({ row }) => (
         <div className="truncate max-w-[200px]" title={row.original.rootPath}>
-          <span className="tabular-nums text-xs text-accent font-medium">{row.original.driveId}</span>
+          <span className="tabular-nums text-xs text-accent font-medium">{driveName(drives, row.original.driveId)}</span>
           <span className="text-2xs text-muted block truncate tabular-nums">{row.original.rootPath}</span>
         </div>
       ),
@@ -273,7 +274,7 @@ export const StorageHistoryView: React.FC = () => {
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatNumber(sessionsPage?.totalCount ?? 0)}
           </div>
-          <span className="mt-1 block text-2xs text-muted tabular-nums">Kept on this computer</span>
+          <span className="mt-1 block text-2xs text-muted tabular-nums">Kept on this {DEVICE}</span>
         </Card>
 
         <Card padding="md">
@@ -322,7 +323,7 @@ export const StorageHistoryView: React.FC = () => {
           </div>
 
           {/* Delta Top Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div className="p-3 bg-elevated border border-border rounded">
               <span className="text-muted block text-3xs ">Change in size</span>
               <div

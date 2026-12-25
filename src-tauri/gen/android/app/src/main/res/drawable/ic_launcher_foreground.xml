@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shapes of public/logo.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path android:fillColor="#FFF" android:pathData="M500,300a224,224 0,1 0,224 224H500V300Z" />
+    <path android:fillColor="#73FFFFFF" android:pathData="M560,278a224,224 0,0 1,186 186H560V278Z" />
+</vector>

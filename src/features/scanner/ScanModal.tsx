@@ -18,14 +18,16 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
+import { DiskAccessBanner, useDiskAccess } from '../../components/common/DiskAccess';
 import { PermissionHint } from '../../components/common/PermissionHint';
 import { Badge } from '../../components/common/Badge';
 import { useScanStore } from '../../stores/scanStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useUIStore } from '../../stores/uiStore';
 import { formatBytes, formatNumber } from '../../utils/formatters';
+import { DEVICE, isAndroid } from '../../utils/platform';
 
-const DEFAULT_COMMON_EXCLUSIONS = [
+const DEFAULT_COMMON_EXCLUSIONS = isAndroid ? ['.thumbnails', 'Android/media'] : [
   'node_modules',
   '.git',
   '.Trash',
@@ -58,6 +60,7 @@ export const ScanModal: React.FC = () => {
   } = useScanStore();
 
   const { drives } = useDriveStore();
+  const access = useDiskAccess();
 
   const [customExclusion, setCustomExclusion] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -129,6 +132,19 @@ export const ScanModal: React.FC = () => {
     return `${mins}m ${remainingSecs}s`;
   };
 
+  const root = drives.find((d) => d.id === targetDriveId)?.mountPoint ?? '';
+  const quickPicks = isAndroid
+    ? [
+        { label: 'Everything', path: root },
+        { label: 'Downloads', path: `${root}/Download` },
+        { label: 'Camera', path: `${root}/DCIM` },
+      ]
+    : [
+        { label: 'Home (recommended)', path: '~' },
+        { label: 'Whole drive', path: '/' },
+        { label: '~/Downloads', path: '~/Downloads' },
+      ];
+
   const isCompleted = summary !== null;
   const isAddingUp =
     !progress?.currentFile && /^(Rolling up|Finalizing|Profiling|Generating)/.test(progress?.currentPath ?? '');
@@ -136,16 +152,14 @@ export const ScanModal: React.FC = () => {
   return (
     <Modal
       isOpen={isModalOpen}
-      onClose={() => {
-        if (!isScanning) {
-          closeScanModal();
-        }
-      }}
+      onClose={closeScanModal}
       title={
         isScanning
           ? 'Scanning'
           : isCompleted
           ? 'Scan complete'
+          : isAndroid
+          ? 'Scan storage'
           : 'Scan a drive'
       }
       description={
@@ -157,7 +171,7 @@ export const ScanModal: React.FC = () => {
       }
       maxWidth="lg"
       footer={
-        <div className="flex items-center justify-between w-full">
+        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
           <div>
             {isScanning && (
               <span className="text-2xs text-muted flex items-center gap-1.5">
@@ -166,7 +180,7 @@ export const ScanModal: React.FC = () => {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             {!isScanning && !isCompleted && (
               <>
                 <Button variant="ghost" onClick={closeScanModal}>
@@ -176,7 +190,7 @@ export const ScanModal: React.FC = () => {
                   variant="primary"
                   icon={<Play className="w-3.5 h-3.5" />}
                   onClick={handleStart}
-                  disabled={!targetPath.trim()}
+                  disabled={!targetPath.trim() || (isAndroid && access === 'limited')}
                 >
                   Start Scan
                 </Button>
@@ -233,6 +247,7 @@ export const ScanModal: React.FC = () => {
       {/* 1. SETUP VIEW (Before Scan Starts) */}
       {!isScanning && !isCompleted && (
         <div className="space-y-4">
+          {isAndroid && <DiskAccessBanner />}
           {error && (
             <div className="p-3 bg-danger/10 border border-danger/20 rounded flex items-center gap-2 text-danger text-xs">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -253,7 +268,8 @@ export const ScanModal: React.FC = () => {
             >
               {drives.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name || d.mountPoint} ({d.driveLetter || d.mountPoint}) - {d.fileSystem || 'Storage'}{' '}
+                  {d.name || d.mountPoint}
+                  {!isAndroid && ` (${d.driveLetter || d.mountPoint}) - ${d.fileSystem || 'Storage'}`}{' '}
                   {d.totalBytes ? `• ${formatBytes(d.totalBytes)}` : ''}
                 </option>
               ))}
@@ -270,41 +286,26 @@ export const ScanModal: React.FC = () => {
               type="text"
               value={targetPath}
               onChange={(e) => setTargetPath(e.target.value)}
-              placeholder="e.g. C:\ or /Users/username or ~"
+              placeholder={isAndroid ? 'e.g. /storage/emulated/0/DCIM' : 'e.g. C:\\ or /Users/username or ~'}
               className="w-full bg-elevated border border-border rounded px-3 py-2 tabular-nums text-xs text-primary focus:outline-none focus:border-accent"
             />
             {/* Quick Scope Presets */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-3xs text-muted font-medium mr-1">Quick pick</span>
-              <button
-                type="button"
-                onClick={() => setTargetPath('~')}
-                className={`px-2 py-0.5 rounded text-2xs tabular-nums border transition-colors ${
-                  targetPath === '~'
-                    ? 'bg-accent/20 border-accent text-accent font-medium'
-                    : 'bg-elevated border-border text-secondary hover:text-primary'
-                }`}
-              >
-                Home (recommended)
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetPath('/')}
-                className={`px-2 py-0.5 rounded text-2xs tabular-nums border transition-colors ${
-                  targetPath === '/'
-                    ? 'bg-accent/20 border-accent text-accent font-medium'
-                    : 'bg-elevated border-border text-secondary hover:text-primary'
-                }`}
-              >
-                Whole drive
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetPath('~/Downloads')}
-                className="px-2 py-0.5 rounded text-2xs tabular-nums border border-border bg-elevated text-secondary hover:text-primary"
-              >
-                ~/Downloads
-              </button>
+              {quickPicks.map(({ label, path }) => (
+                <button
+                  key={path}
+                  type="button"
+                  onClick={() => setTargetPath(path)}
+                  className={`px-2 py-1.5 md:py-0.5 rounded text-2xs tabular-nums border transition-colors ${
+                    targetPath === path
+                      ? 'bg-accent/20 border-accent text-accent font-medium'
+                      : 'bg-elevated border-border text-secondary hover:text-primary'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             {targetPath === '/' && (
@@ -344,7 +345,7 @@ export const ScanModal: React.FC = () => {
                     key={item}
                     type="button"
                     onClick={() => toggleExclusion(item)}
-                    className={`px-2 py-1 rounded text-2xs border transition-colors ${
+                    className={`px-2 py-1.5 md:py-1 rounded text-2xs border transition-colors ${
                       isSelected
                         ? 'bg-accent/15 border-accent/40 text-accent font-medium'
                         : 'bg-elevated/40 border-border text-secondary hover:text-primary'
@@ -416,7 +417,7 @@ export const ScanModal: React.FC = () => {
           )}
 
           {/* Metric Counter Cards */}
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div className="bg-elevated p-3 border border-border rounded">
               <div className="flex items-center gap-1.5 text-muted mb-1 text-2xs">
                 <Files className="w-3 h-3 text-accent" />
@@ -479,7 +480,7 @@ export const ScanModal: React.FC = () => {
                 Reading now
               </div>
               {progress?.currentFile && (
-                <span className="text-3xs text-accent tabular-nums truncate max-w-[280px]">
+                <span className="text-3xs text-accent tabular-nums truncate max-w-[160px] md:max-w-[280px]">
                   {progress.currentFile.split('/').pop() || progress.currentFile}
                 </span>
               )}
@@ -526,7 +527,7 @@ export const ScanModal: React.FC = () => {
                         <span className="truncate flex-1 text-primary" title={filePath}>
                           {fileName}
                         </span>
-                        <span className="text-3xs text-muted truncate max-w-[180px] ml-2 text-right">
+                        <span className="text-3xs text-muted truncate max-w-[120px] md:max-w-[180px] ml-2 text-right">
                           {dirPart}
                         </span>
                       </div>
@@ -571,7 +572,7 @@ export const ScanModal: React.FC = () => {
                   : 'Everything was scanned'}
               </div>
               <div className="text-2xs text-secondary mt-0.5">
-                Took {formatElapsed(summary.durationMillis)}. Saved on this computer.
+                Took {formatElapsed(summary.durationMillis)}. Saved on this {DEVICE}.
               </div>
             </div>
           </div>

@@ -1,16 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  LayoutDashboard,
-  HardDrive,
-  PieChart,
-  Brain,
-  Terminal,
-  EyeOff,
-  Box,
-  Copy,
-  Sparkles,
-  History,
-  Settings,
   RefreshCw,
   Search,
   SunMoon,
@@ -25,9 +14,11 @@ import { useScanStore } from '../../stores/scanStore';
 import type { SearchHit } from '../../types/bindings';
 import { formatBytes } from '../../utils/formatters';
 import { FILE_MANAGER, exportScan, openInExplorer, revealPath } from '../../utils/paths';
+import { isAndroid } from '../../utils/platform';
 import { resolvePreferredSessionId } from '../../utils/session';
 import { safeInvoke } from '../../utils/tauri';
 import { PathActions } from '../common/PathActions';
+import { NAV_ITEMS } from './navigation';
 
 const SEARCH_DELAY_MS = 250;
 const MIN_SEARCH_LENGTH = 2;
@@ -52,94 +43,14 @@ export const CommandPalette: React.FC = () => {
 
   const commands: CommandItem[] = useMemo(
     () => [
-      {
-        id: 'nav-dashboard',
-        title: 'Dashboard',
-        category: 'Navigation',
-        icon: <LayoutDashboard className="w-4 h-4" />,
-        shortcut: '⌘1',
-        onSelect: () => setActiveTab('dashboard'),
-      },
-      {
-        id: 'nav-explorer',
-        title: 'Drive Explorer',
-        category: 'Navigation',
-        icon: <HardDrive className="w-4 h-4" />,
-        shortcut: '⌘2',
-        onSelect: () => setActiveTab('explorer'),
-      },
-      {
-        id: 'nav-analysis',
-        title: 'Storage Analysis',
-        category: 'Navigation',
-        icon: <PieChart className="w-4 h-4" />,
-        shortcut: '⌘3',
-        onSelect: () => setActiveTab('analysis'),
-      },
-      {
-        id: 'nav-intelligence',
-        title: 'Recommendations',
-        category: 'Navigation',
-        icon: <Brain className="w-4 h-4" />,
-        shortcut: '⌘4',
-        onSelect: () => setActiveTab('intelligence'),
-      },
-      {
-        id: 'nav-developer',
-        title: 'Developer Storage',
-        category: 'Navigation',
-        icon: <Terminal className="w-4 h-4" />,
-        shortcut: '⌘5',
-        onSelect: () => setActiveTab('developer'),
-      },
-      {
-        id: 'nav-hidden',
-        title: 'Hidden Files',
-        category: 'Navigation',
-        icon: <EyeOff className="w-4 h-4" />,
-        shortcut: '⌘6',
-        onSelect: () => setActiveTab('hidden'),
-      },
-      {
-        id: 'nav-applications',
-        title: 'Applications',
-        category: 'Navigation',
-        icon: <Box className="w-4 h-4" />,
-        shortcut: '⌘7',
-        onSelect: () => setActiveTab('applications'),
-      },
-      {
-        id: 'nav-duplicates',
-        title: 'Duplicate Finder',
-        category: 'Navigation',
-        icon: <Copy className="w-4 h-4" />,
-        shortcut: '⌘8',
-        onSelect: () => setActiveTab('duplicates'),
-      },
-      {
-        id: 'nav-cleanup',
-        title: 'Cleanup Center',
-        category: 'Navigation',
-        icon: <Sparkles className="w-4 h-4" />,
-        shortcut: '⌘9',
-        onSelect: () => setActiveTab('cleanup'),
-      },
-      {
-        id: 'nav-history',
-        title: 'Storage History',
-        category: 'Navigation',
-        icon: <History className="w-4 h-4" />,
-        shortcut: '⌘0',
-        onSelect: () => setActiveTab('history'),
-      },
-      {
-        id: 'nav-settings',
-        title: 'Settings',
-        category: 'Navigation',
-        icon: <Settings className="w-4 h-4" />,
-        shortcut: '⌘,',
-        onSelect: () => setActiveTab('settings'),
-      },
+      ...NAV_ITEMS.map(({ id, label, icon: Icon, shortcut }) => ({
+        id: `nav-${id}`,
+        title: label,
+        category: 'Navigation' as const,
+        icon: <Icon className="w-4 h-4" />,
+        shortcut: isAndroid ? undefined : shortcut,
+        onSelect: () => setActiveTab(id),
+      })),
       {
         id: 'action-theme',
         title: 'Switch between light and dark',
@@ -149,7 +60,7 @@ export const CommandPalette: React.FC = () => {
       },
       {
         id: 'action-scan',
-        title: 'Scan a drive',
+        title: isAndroid ? 'Scan storage' : 'Scan a drive',
         category: 'Actions',
         icon: <Play className="w-4 h-4" />,
         onSelect: () => openScanModal(),
@@ -173,7 +84,7 @@ export const CommandPalette: React.FC = () => {
         title: 'Refresh drives',
         category: 'Actions',
         icon: <RefreshCw className="w-4 h-4" />,
-        shortcut: '⌘R',
+        shortcut: isAndroid ? undefined : '⌘R',
         onSelect: () => {
           fetchDrives();
           fetchSystemInfo();
@@ -272,10 +183,12 @@ export const CommandPalette: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-28 p-4 bg-black/40 dark:bg-black/70 backdrop-blur-sm anim-fade"
+      className="fixed inset-0 z-50 flex items-start justify-center p-3 md:p-4 md:pt-28 bg-black/40 dark:bg-black/70 backdrop-blur-sm anim-fade"
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div
+        role="dialog"
+        aria-label="Search"
         className="w-full max-w-xl bg-panel border border-border rounded-xl shadow-float overflow-hidden flex flex-col text-primary anim-pop"
         onClick={(e) => e.stopPropagation()}
       >
@@ -293,13 +206,13 @@ export const CommandPalette: React.FC = () => {
             placeholder="Search files, folders and screens"
             className="w-full bg-transparent text-sm text-primary placeholder-muted focus:outline-none"
           />
-          <span className="text-3xs font-mono text-muted px-1.5 py-0.5 rounded border border-border bg-panel">
+          <span className="hidden md:inline text-3xs font-mono text-muted px-1.5 py-0.5 rounded border border-border bg-panel">
             ESC
           </span>
         </div>
 
         {/* Results List */}
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+        <div className="max-h-[60vh] md:max-h-80 overflow-y-auto p-2 space-y-1">
           {filtered.length > 0 ? (
             filtered.map((cmd, idx) => {
               const isSelected = idx === selectedIndex;
@@ -317,7 +230,7 @@ export const CommandPalette: React.FC = () => {
                         cmd.onSelect();
                         setCommandPaletteOpen(false);
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left text-xs"
+                      className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 md:py-2 text-left text-xs"
                     >
                       <span className="flex-shrink-0 text-secondary">{cmd.icon}</span>
                       <span className="min-w-0 flex-1">
@@ -346,7 +259,7 @@ export const CommandPalette: React.FC = () => {
         </div>
 
         {/* Footer info */}
-        <div className="px-4 py-2.5 border-t border-border flex items-center justify-between text-2xs text-muted">
+        <div className="hidden md:flex px-4 py-2.5 border-t border-border items-center justify-between text-2xs text-muted">
           <span>{isSearching && filtered.length > 0 ? 'Searching your last scan' : '↑ ↓ to move'}</span>
           <span>
             {filtered[selectedIndex]?.hit && !filtered[selectedIndex].hit.isDirectory

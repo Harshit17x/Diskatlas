@@ -10,8 +10,8 @@ readme = "../README.md"
 
 [lib]
 name = "diskatlas_lib"
-# Desktop only: "staticlib"/"cdylib" are needed solely for iOS/Android builds.
-crate-type = ["rlib"]
+# "cdylib" is what the Android app loads.
+crate-type = ["rlib", "cdylib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -20,6 +20,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+base64 = "0.23"
 thiserror = "2"
 rusqlite = { version = "0.33", features = ["bundled"] }
 sysinfo = "0.33"
@@ -29,8 +30,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sha2 = "0.10"
 hex = "0.4"
-trash = "5"
 libc = "0.2"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+trash = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

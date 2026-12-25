@@ -95,3 +95,8 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
   },
 }));
+
+/** The name people know a drive by. A drive that is not connected keeps its id. */
+export function driveName(drives: DriveInfo[], id: string | undefined): string {
+  return drives.find((d) => d.id === id)?.name ?? id ?? '—';
+}

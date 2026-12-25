@@ -14,6 +14,7 @@ use crate::models::cleanup::{
 };
 use crate::models::intelligence::{RecommendationGroup, RiskLevel};
 use crate::services::intelligence::IntelligenceService;
+use crate::services::trash_bin;
 
 pub struct CleanupService;
 
@@ -403,10 +404,9 @@ impl CleanupService {
         // 3. Perform deletion (preferring reversible Recycle Bin / Trash)
         let op_res: std::result::Result<(&str, bool), (&str, bool, &str, String)> =
             if use_recycle_bin {
-                trash::delete(path_obj)
+                trash_bin::move_to_trash(path_obj)
                     .map(|_| ("recycle_bin", true))
-                    .map_err(|e| {
-                        let err_str = e.to_string();
+                    .map_err(|err_str| {
                         let lower = err_str.to_lowercase();
                         let status = if lower.contains("permission") || lower.contains("access") {
                             "permission_denied"

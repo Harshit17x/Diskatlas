@@ -7,7 +7,9 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { useState } from 'react';
+import { useIsNarrow } from '../../utils/useIsNarrow';
 import { PathActions } from './PathActions';
+import { usePreviewStore } from '../../stores/previewStore';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
 const ROWS_PER_STEP = 100;
@@ -17,7 +19,7 @@ interface DataTableProps<TData, TValue> {
   data: TData[];
   emptyMessage?: string;
   onRowClick?: (row: TData) => void;
-  /** Adds buttons to show the row's file in Finder and copy its path. */
+  /** Adds buttons for the row's file. A click on the row previews it, unless `onRowClick` is given. */
   getPath?: (row: TData) => string;
 }
 
@@ -25,9 +27,15 @@ export function DataTable<TData, TValue>({
   columns,
   data,
   emptyMessage = 'No items found',
-  onRowClick,
+  onRowClick: onRowClickProp,
   getPath,
 }: DataTableProps<TData, TValue>) {
+  const openPreview = usePreviewStore((state) => state.open);
+  const rowAction = onRowClickProp ?? (getPath && ((row: TData) => openPreview(getPath(row))));
+  const onRowClick = rowAction && ((e: React.MouseEvent, row: TData) => {
+    // Buttons inside a row do their own thing.
+    if (!(e.target as Element).closest('button, a, input, select')) rowAction(row);
+  });
   const [sorting, setSorting] = useState<SortingState>([]);
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
 
@@ -41,6 +49,82 @@ export function DataTable<TData, TValue>({
   });
 
   const rows = table.getRowModel().rows;
+  const isNarrow = useIsNarrow();
+  const headers = table.getFlatHeaders();
+
+  const showMore = rows.length > visibleCount && (
+    <button
+      onClick={() => setVisibleCount((count) => count + ROWS_PER_STEP)}
+      className="w-full px-4 py-2.5 text-xs font-medium text-accent border-t border-border hover:bg-elevated transition-colors"
+    >
+      Show more ({visibleCount} of {rows.length})
+    </button>
+  );
+
+  // A phone has no room for columns, so each row becomes a card with the first column as its title.
+  if (isNarrow) {
+    const sortable = headers.filter((h) => h.column.getCanSort() && typeof h.column.columnDef.header === 'string');
+    return (
+      <div className="w-full overflow-hidden rounded-xl border border-border bg-panel shadow-card">
+        {rows.length > 1 && sortable.length > 0 && (
+          <label className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 text-2xs text-muted">
+            Sort by
+            <select
+              value={sorting[0]?.id ?? ''}
+              onChange={(e) => {
+                const column = table.getColumn(e.target.value);
+                setSorting(column ? [{ id: column.id, desc: column.getFirstSortDir() === 'desc' }] : []);
+              }}
+              className="rounded bg-elevated px-2 py-1.5 text-primary"
+            >
+              <option value="">Default order</option>
+              {sortable.map((h) => (
+                <option key={h.id} value={h.column.id}>
+                  {h.column.columnDef.header as string}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {rows.length === 0 && <p className="px-4 py-10 text-center text-xs text-muted">{emptyMessage}</p>}
+        <ul className="divide-y divide-border">
+          {rows.slice(0, visibleCount).map((row) => {
+            const [title, ...rest] = row.getVisibleCells();
+            return (
+              <li
+                key={row.id}
+                onClick={(e) => onRowClick?.(e, row.original)}
+                className={`px-4 py-3 text-xs ${onRowClick ? 'active:bg-elevated' : ''}`}
+              >
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1 [&>*]:max-w-full">
+                    {flexRender(title.column.columnDef.cell, title.getContext())}
+                  </div>
+                  {getPath && <PathActions path={getPath(row.original)} className="-my-1.5 -mr-2" />}
+                </div>
+                <dl className="mt-1.5 space-y-1">
+                  {rest.map((cell) => {
+                    const { header } = cell.column.columnDef;
+                    return (
+                      <div key={cell.id} className="flex items-center justify-between gap-4 tabular-nums">
+                        {typeof header === 'string' && header && (
+                          <dt className="flex-shrink-0 text-3xs text-muted">{header}</dt>
+                        )}
+                        <dd className="ml-auto min-w-0 max-w-[70%] [&>*]:max-w-full">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </li>
+            );
+          })}
+        </ul>
+        {showMore}
+      </div>
+    );
+  }
 
   return (
     <div className="w-full overflow-hidden rounded-xl border border-border bg-panel shadow-card">
@@ -89,7 +173,7 @@ export function DataTable<TData, TValue>({
               rows.slice(0, visibleCount).map((row) => (
                 <tr
                   key={row.id}
-                  onClick={() => onRowClick && onRowClick(row.original)}
+                  onClick={(e) => onRowClick?.(e, row.original)}
                   className={`border-b border-border last:border-0 transition-colors ${
                     onRowClick ? 'cursor-pointer hover:bg-elevated' : 'hover:bg-elevated/60'
                   }`}
@@ -119,14 +203,7 @@ export function DataTable<TData, TValue>({
           </tbody>
         </table>
       </div>
-      {rows.length > visibleCount && (
-        <button
-          onClick={() => setVisibleCount((count) => count + ROWS_PER_STEP)}
-          className="w-full px-4 py-2.5 text-xs font-medium text-accent border-t border-border hover:bg-elevated transition-colors"
-        >
-          Show more ({visibleCount} of {rows.length})
-        </button>
-      )}
+      {showMore}
     </div>
   );
 }

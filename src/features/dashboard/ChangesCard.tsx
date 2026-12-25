@@ -37,7 +37,7 @@ export const ChangesCard: React.FC<{ sessionId: string }> = ({ sessionId }) => {
           {formatTimestamp(changes.previousScanAt)}
         </p>
       </div>
-      <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2">
         <ChangeList title="Grew" folders={grew} max={max} />
         <ChangeList title="Shrank" folders={shrank} max={max} />
       </div>

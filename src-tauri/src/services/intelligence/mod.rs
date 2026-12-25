@@ -10,7 +10,7 @@ use crate::storage::DbPool;
 
 pub struct IntelligenceService;
 
-const INSTALLER_EXTENSIONS: &[&str] = &["dmg", "pkg", "iso", "exe", "msi", "deb", "rpm"];
+const INSTALLER_EXTENSIONS: &[&str] = &["dmg", "pkg", "iso", "exe", "msi", "deb", "rpm", "apk", "apks", "xapk"];
 const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mkv", "mov", "avi", "wmv", "m4v", "flv"];
 const LARGE_VIDEO_MIN_BYTES: i64 = 1024 * 1024 * 1024;
 
@@ -20,9 +20,12 @@ fn path_segments(path: &str) -> Vec<&str> {
 
 /// Folders between a user's own Downloads folder and the file, or `None` when the path is not
 /// inside one. App caches and simulators also contain folders called "Downloads", so only
-/// `<root>/Users|home/<user>/Downloads` counts.
+/// `<root>/Users|home/<user>/Downloads` counts, and `Download` at the top of Android's storage.
 fn folders_below_user_downloads(path: &str) -> Option<Vec<&str>> {
     let segments = path_segments(path);
+    if let ["", "storage", "emulated", _, "Download", folders @ .., _name] = segments.as_slice() {
+        return Some(folders.to_vec());
+    }
     let is_downloads = segments.len() > 4
         && (segments[1].eq_ignore_ascii_case("users") || segments[1] == "home")
         && segments[3].eq_ignore_ascii_case("downloads");
@@ -139,7 +142,7 @@ impl IntelligenceService {
                 "SELECT path, name, LOWER(COALESCE(extension, '')), size_bytes, modified_at, category
                  FROM files
                  WHERE session_id = ?1 AND size_bytes >= 20971520 -- >= 20 MB
-                   AND path LIKE '%Downloads%'
+                   AND path LIKE '%Download%'
                    AND is_system = 0
                  ORDER BY size_bytes DESC"
             )?;
@@ -264,9 +267,8 @@ impl IntelligenceService {
 
             for (_, mut copies) in hash_groups {
                 if copies.len() >= 2 {
-                    // Keep the first file as the canonical original (0 recoverable)
-                    // Every additional copy is reclaimable
-                    copies.remove(0);
+                    copies.sort_by_key(|(path, ..)| copy_to_keep_order(path));
+                    let (kept, ..) = copies.remove(0);
 
                     for (path, name, size_bytes, category) in copies {
                         recommendations.push(StorageRecommendation {
@@ -278,7 +280,7 @@ impl IntelligenceService {
                             category,
                             group: RecommendationGroup::ReviewRequired,
                             risk_level: RiskLevel::Low,
-                            reason: format!("Exact copy of '{}'.", name),
+                            reason: format!("Exact copy of '{kept}'."),
                             confidence: 1.0,
                             recoverable_bytes: size_bytes,
                             expected_consequences: "At least one identical copy stays on disk.".to_string(),
@@ -946,6 +948,12 @@ fn format_bytes_internal(bytes: i64) -> String {
     }
 }
 
+/// Lowest first: the camera's own folder, then anywhere but Downloads, then the shortest path.
+fn copy_to_keep_order(path: &str) -> (bool, bool, usize, String) {
+    let in_downloads = path.contains("/Download/") || path.contains("/Downloads/");
+    (!path.contains("/DCIM/"), in_downloads, path.len(), path.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -995,6 +1003,18 @@ mod tests {
     /// Pre-selected items get deleted by a user who accepts the defaults, so only things that can
     /// be downloaded or built again may be pre-selected.
     #[test]
+    fn test_the_original_photo_is_kept() {
+        let mut paths = [
+            "/storage/emulated/0/Download/a.jpg",
+            "/storage/emulated/0/Pictures/Backup/a.jpg",
+            "/storage/emulated/0/DCIM/Camera/a.jpg",
+        ];
+        paths.sort_by_key(|p| copy_to_keep_order(p));
+        assert!(paths[0].contains("/DCIM/"));
+        assert!(paths[2].contains("/Download/"));
+    }
+
+    #[test]
     fn test_only_replaceable_items_are_preselected() {
         const MB: i64 = 1024 * 1024;
         const OLD: i64 = 100000;
@@ -1011,6 +1031,8 @@ mod tests {
         insert_file(&conn, "/Users/me/Downloads", "measurements.csv", 38 * MB, OLD);
         insert_file(&conn, "/Users/me/Downloads", "photos.zip", 90 * MB, OLD);
         insert_file(&conn, "/Users/me/Downloads", "New.dmg", 100 * MB, now);
+        insert_file(&conn, "/storage/emulated/0/Download", "old.apk", 90 * MB, OLD);
+        insert_file(&conn, "/storage/emulated/0/Movies/Download", "other.apk", 90 * MB, OLD);
         insert_file(&conn, "/Users/me/Downloads/work", "tool.exe", 50 * MB, OLD);
 
         // Parts of installed software
@@ -1053,7 +1075,14 @@ mod tests {
         let mut preselected: Vec<&str> =
             plan.candidates.iter().filter(|c| c.selected).map(|c| c.path.as_str()).collect();
         preselected.sort_unstable();
-        assert_eq!(preselected, ["/Users/me/Downloads/Old.dmg", "/Users/me/code/tool/target"]);
+        assert_eq!(
+            preselected,
+            [
+                "/Users/me/Downloads/Old.dmg",
+                "/Users/me/code/tool/target",
+                "/storage/emulated/0/Download/old.apk",
+            ]
+        );
 
         // Still offered, without being ticked
         for path in [
@@ -1066,8 +1095,11 @@ mod tests {
         ] {
             assert!(paths.contains(&path), "{path} should be offered for review");
         }
-        assert_eq!(paths.iter().filter(|p| p.ends_with("x.bin")).count(), 1);
-        assert_eq!(paths.len(), 9, "unexpected recommendation in {paths:?}");
+        let copies: Vec<_> = recs.iter().filter(|r| r.path.ends_with("x.bin")).collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(copies[0].path, "/Users/me/b/x.bin");
+        assert_eq!(copies[0].reason, "Exact copy of '/Users/me/a/x.bin'.");
+        assert_eq!(paths.len(), 10, "unexpected recommendation in {paths:?}");
     }
 
     #[test]

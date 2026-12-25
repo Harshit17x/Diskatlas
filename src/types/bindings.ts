@@ -893,3 +893,33 @@ export interface FolderChanges {
 }
 
 export type DiskAccessState = 'full' | 'limited' | 'unknown';
+
+/** Something in the trash DiskAtlas keeps itself on Android. */
+export interface TrashItem {
+  id: string;
+  name: string;
+  originalPath: string;
+  sizeBytes: number;
+  trashedAt: number;
+  isDirectory: boolean;
+  /** Where the item is while it is in the trash. */
+  contentPath: string;
+}
+
+export interface FilePreview {
+  path: string;
+  name: string;
+  sizeBytes: number;
+  modifiedAt: number | null;
+  isDirectory: boolean;
+  /** The contents are not on this device, so they were not read. */
+  inCloud: boolean;
+  kind: 'image' | 'video' | 'audio' | 'document' | 'text' | 'folder' | 'none';
+  /** A picture of the file, or the sound itself for audio. */
+  dataUrl: string | null;
+  text: string | null;
+  /** There is more text, or there are more entries, than given here. */
+  isCut: boolean;
+  entries: { name: string; isDirectory: boolean; sizeBytes: number | null }[];
+  canOpen: boolean;
+}

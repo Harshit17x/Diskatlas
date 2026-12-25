@@ -13,7 +13,12 @@ impl DriveDetector {
             windows_impl::detect_windows_drives()
         }
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "android")]
+        {
+            android_impl::detect_android_storage()
+        }
+
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
         {
             unix_impl::detect_unix_drives()
         }
@@ -32,7 +37,12 @@ impl DriveDetector {
             windows_impl::get_windows_drive_details(drive)
         }
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "android")]
+        {
+            Ok(android_impl::storage_details(drive))
+        }
+
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
         {
             unix_impl::get_unix_drive_details(drive)
         }
@@ -353,7 +363,58 @@ mod windows_impl {
 // ---------------------------------------------------------------------------
 // Unix & macOS Implementation
 // ---------------------------------------------------------------------------
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "android")]
+mod android_impl {
+    use super::*;
+    use crate::services::android::volumes;
+
+    pub fn detect_android_storage() -> Vec<DriveInfo> {
+        volumes()
+            .into_iter()
+            .map(|volume| {
+                let known = volume.total_bytes > 0;
+                let used = volume.total_bytes.saturating_sub(volume.free_bytes);
+                DriveInfo {
+                    id: volume.id,
+                    name: volume.name,
+                    drive_letter: None,
+                    mount_point: volume.path,
+                    file_system: None,
+                    total_bytes: known.then_some(volume.total_bytes),
+                    available_bytes: known.then_some(volume.free_bytes),
+                    used_bytes: known.then_some(used),
+                    used_percent: known.then(|| used as f64 / volume.total_bytes as f64 * 100.0),
+                    drive_type: if volume.is_primary { DriveType::InternalSsd } else { DriveType::SdCard },
+                    volume_id: None,
+                    is_removable: volume.is_removable,
+                    is_system: volume.is_primary,
+                    is_read_only: volume.is_read_only,
+                }
+            })
+            .collect()
+    }
+
+    pub fn storage_details(drive: DriveInfo) -> DriveDetails {
+        let mut flags = Vec::new();
+        if drive.is_read_only {
+            flags.push("ReadOnly".into());
+        }
+        if drive.is_removable {
+            flags.push("Removable".into());
+        }
+        DriveDetails {
+            drive,
+            bus_type: None,
+            serial_number: None,
+            sectors_per_cluster: None,
+            bytes_per_sector: None,
+            is_encrypted: None,
+            flags,
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
 mod unix_impl {
     use super::*;
     use sysinfo::Disks;

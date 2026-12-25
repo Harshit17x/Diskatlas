@@ -11,7 +11,9 @@ interface RankedListProps {
 }
 
 /** Folders that only hold everything else: the drive itself, the users folder and a home folder. */
-const isContainer = (path: string) => /^([A-Z]:)?[\\/]*((Users|home)([\\/][^\\/]+)?[\\/]*)?$/i.test(path);
+const isContainer = (path: string) =>
+  /^([A-Z]:)?[\\/]*((Users|home)([\\/][^\\/]+)?[\\/]*)?$/i.test(path) ||
+  /^\/storage(\/emulated(\/\d+)?|\/[^/]+)?\/?$/.test(path);
 
 /** Leaves out folders that are nearly all of a larger folder already in the list. */
 function withoutRepeats<T extends { path: string; totalBytes: number }>(folders: T[]): T[] {

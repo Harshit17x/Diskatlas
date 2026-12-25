@@ -21,7 +21,7 @@ import {
   RotateCw,
   Cpu,
   Boxes,
-  Eye,
+  Info,
   Server,
   Package,
 } from 'lucide-react';
@@ -160,7 +160,7 @@ export const DeveloperStorageView: React.FC = () => {
           className="p-1 rounded text-secondary hover:text-primary hover:bg-elevated transition-colors"
           title="See this project"
         >
-          <Eye className="w-3.5 h-3.5" />
+          <Info className="w-3.5 h-3.5" />
         </button>
       ),
     },

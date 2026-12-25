@@ -236,6 +236,9 @@ export const useScanStore = create<ScanState>((set, get) => ({
           sessionId: curSession,
         });
 
+        // The scan may have finished during this check; its final figures must not be replaced.
+        if (!get().isScanning || get().activeSessionId !== curSession) return;
+
         if (pollRes.ok) {
           const p = pollRes.data;
           const isStillScanning = p.status === 'running' || p.status === 'paused';

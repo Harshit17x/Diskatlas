@@ -81,7 +81,7 @@ export const DuplicateFinderView: React.FC = () => {
       </PageHeader>
 
       {/* 3. Top Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Groups</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">

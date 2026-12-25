@@ -195,7 +195,7 @@ impl RuleMatcher {
         }
 
         // 12. Images (Priority 12)
-        if eq_ext(ext, &["png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp", "tiff", "tif", "psd", "ai", "raw", "cr2", "nef", "heic", "avif"]) {
+        if eq_ext(ext, &["png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp", "tiff", "tif", "psd", "ai", "raw", "cr2", "nef", "heic", "heif", "dng", "avif"]) {
             return ClassificationResult {
                 category: StorageCategory::Images.id().to_string(),
                 subcategory: Some("Raster & Vector Images".to_string()),
@@ -205,7 +205,7 @@ impl RuleMatcher {
         }
 
         // 13. Audio (Priority 13)
-        if eq_ext(ext, &["mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "aiff", "alac", "mid", "midi"]) {
+        if eq_ext(ext, &["mp3", "wav", "flac", "aac", "ogg", "opus", "amr", "m4a", "wma", "aiff", "alac", "mid", "midi"]) {
             return ClassificationResult {
                 category: StorageCategory::Audio.id().to_string(),
                 subcategory: Some("Audio Recordings".to_string()),
@@ -391,6 +391,9 @@ impl RuleMatcher {
         if contains_ci(p, "/caches/") || contains_ci(p, "/cache/") || contains_ci(p, "library/caches") {
             return Some("Application Cache".into());
         }
+        if contains_ci(p, "/.thumbnails/") {
+            return Some("Picture Thumbnails".into());
+        }
         if contains_ci(p, "prefetch") {
             return Some("Windows Prefetch".into());
         }
@@ -409,6 +412,9 @@ impl RuleMatcher {
             // Extract application name from original-case path segment
             let app_name = Self::extract_app_name_from_path(orig_path);
             return Some(("Application Executables & Bundles".into(), app_name));
+        }
+        if eq_ext(ext, &["apk", "apks", "xapk", "obb"]) {
+            return Some(("Android App Files".into(), "Android App".into()));
         }
         if eq_ext(ext, &["exe", "dll", "app", "dylib", "so", "msi", "pkg"]) {
             return Some(("Binary Executable or Library".into(), "Independent Binary".into()));

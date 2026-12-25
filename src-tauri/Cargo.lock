@@ -614,6 +614,7 @@ dependencies = [
 name = "diskatlas"
 version = "1.1.0"
 dependencies = [
+ "base64 0.23.1",
  "hex",
  "libc",
  "objc2",

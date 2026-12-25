@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { driveName, useDriveStore } from '../../stores/driveStore';
 import { PathActions } from '../../components/common/PathActions';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SessionSelect } from '../../components/common/SessionSelect';
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react';
 
 export const StorageIntelligenceView: React.FC = () => {
+  const drives = useDriveStore((s) => s.drives);
   const {
     profile,
     isLoadingProfile,
@@ -187,13 +189,13 @@ export const StorageIntelligenceView: React.FC = () => {
       </PageHeader>
 
       {/* 3. Reclaimable Metrics Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Scanned</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {formatBytes(profile?.totalScannedBytes ?? 0)}
           </div>
-          <span className="mt-1 block text-2xs text-muted tabular-nums">{profile?.driveId || '—'}</span>
+          <span className="mt-1 block text-2xs text-muted tabular-nums">{driveName(drives, profile?.driveId)}</span>
         </Card>
 
         <Card padding="md">

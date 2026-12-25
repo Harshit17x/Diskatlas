@@ -20,7 +20,7 @@ export const ThemeToggle: React.FC = () => {
       onClick={(e) => toggleTheme(centerOf(e.currentTarget))}
       title={label}
       aria-label={label}
-      className="relative h-8 w-8 rounded text-secondary transition hover:bg-elevated hover:text-primary active:scale-90"
+      className="relative h-10 w-10 rounded md:h-8 md:w-8 text-secondary transition hover:bg-elevated hover:text-primary active:scale-90"
     >
       <Sun className={`${icon} ${isDark ? 'rotate-0 scale-100' : '-rotate-90 scale-0'}`} />
       <Moon className={`${icon} ${isDark ? 'rotate-90 scale-0' : 'rotate-0 scale-100'}`} />

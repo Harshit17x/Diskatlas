@@ -3,6 +3,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "android"))]
 use std::process::Command;
 
 use rusqlite::{params_from_iter, Connection};
@@ -79,6 +80,9 @@ impl FilesService {
             });
         }
 
+        #[cfg(target_os = "android")]
+        return crate::services::android::open_folder(target.parent().unwrap_or(target));
+
         #[cfg(target_os = "macos")]
         let mut command = {
             let mut c = Command::new("/usr/bin/open");
@@ -93,17 +97,18 @@ impl FilesService {
             c.raw_arg(format!("/select,\"{path}\""));
             c
         };
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         let mut command = {
             let mut c = Command::new("xdg-open");
             c.arg(target.parent().unwrap_or(target));
             c
         };
 
+        #[cfg(not(target_os = "android"))]
         Self::launch(&mut command, "Could not open the file manager")
     }
 
-    /// Whether macOS lets the app read protected folders.
+    /// Whether macOS lets the app read protected folders, or Android the shared storage.
     pub fn disk_access() -> DiskAccess {
         #[cfg(target_os = "macos")]
         {
@@ -117,7 +122,13 @@ impl FilesService {
                     .map(|folder| Path::new(&home).join(folder)),
             )
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "android")]
+        return match crate::services::android::has_file_access() {
+            Ok(true) => DiskAccess::Full,
+            Ok(false) => DiskAccess::Limited,
+            Err(_) => DiskAccess::Unknown,
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "android")))]
         DiskAccess::Unknown
     }
 
@@ -143,10 +154,13 @@ impl FilesService {
                 "Could not open System Settings",
             )
         }
-        #[cfg(not(target_os = "macos"))]
-        Err(AppError::System("This setting only exists on macOS".into()))
+        #[cfg(target_os = "android")]
+        return crate::services::android::open_file_access_settings();
+        #[cfg(not(any(target_os = "macos", target_os = "android")))]
+        Err(AppError::System("This system has no such setting".into()))
     }
 
+    #[cfg(not(target_os = "android"))]
     fn launch(command: &mut Command, failure: &str) -> Result<()> {
         let mut child = command
             .spawn()

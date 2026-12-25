@@ -1,8 +1,12 @@
-use tauri::{command, AppHandle, Manager, State};
+#[cfg(not(target_os = "android"))]
+use tauri::Manager;
+use tauri::{command, AppHandle, State};
 
 use crate::error::{AppError, Result};
-use crate::models::files::{DiskAccess, ExportResult, SearchHit};
+use crate::models::files::{DiskAccess, ExportResult, FilePreview, SearchHit, TrashItem};
 use crate::services::files::FilesService;
+use crate::services::preview::PreviewService;
+use crate::services::trash_bin::app_trashes;
 use crate::storage::DbPool;
 
 #[command]
@@ -29,6 +33,13 @@ pub async fn export_scan(
     app: AppHandle,
     db: State<'_, DbPool>,
 ) -> Result<ExportResult> {
+    // The folder Tauri names on Android belongs to the app and is hidden from the person.
+    #[cfg(target_os = "android")]
+    let dir = {
+        let _ = &app;
+        std::path::PathBuf::from("/storage/emulated/0/Download")
+    };
+    #[cfg(not(target_os = "android"))]
     let dir = app
         .path()
         .download_dir()
@@ -49,6 +60,16 @@ pub async fn reveal_path(path: String) -> Result<()> {
 }
 
 #[command]
+pub async fn preview_file(path: String) -> Result<FilePreview> {
+    in_background(move || PreviewService::preview(&path)).await
+}
+
+#[command]
+pub async fn open_file(path: String) -> Result<()> {
+    in_background(move || PreviewService::open(&path)).await
+}
+
+#[command]
 pub async fn get_disk_access() -> Result<DiskAccess> {
     Ok(FilesService::disk_access())
 }
@@ -56,4 +77,47 @@ pub async fn get_disk_access() -> Result<DiskAccess> {
 #[command]
 pub async fn open_disk_access_settings() -> Result<()> {
     FilesService::open_disk_access_settings()
+}
+
+/// Newest first. Always empty on computers, which have a system Trash.
+#[command]
+pub async fn get_app_trash() -> Result<Vec<TrashItem>> {
+    in_background(|| {
+        let mut items: Vec<TrashItem> = app_trashes().iter().flat_map(|trash| trash.list()).collect();
+        items.sort_by_key(|item| std::cmp::Reverse(item.trashed_at));
+        Ok(items)
+    })
+    .await
+}
+
+#[command]
+pub async fn restore_app_trash(id: String) -> Result<()> {
+    in_background(move || {
+        for trash in app_trashes() {
+            if trash.restore(&id)? {
+                return Ok(());
+            }
+        }
+        Err(AppError::NotFound("This item is no longer in the trash".into()))
+    })
+    .await
+}
+
+/// Deletes the given items for good, or everything without `ids`. Returns how many were deleted.
+#[command]
+pub async fn delete_app_trash(ids: Option<Vec<String>>) -> Result<usize> {
+    in_background(move || {
+        let mut deleted = 0;
+        for trash in app_trashes() {
+            deleted += trash.delete(ids.as_deref())?;
+        }
+        Ok(deleted)
+    })
+    .await
+}
+
+async fn in_background<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::System(format!("File task failed: {}", e)))?
 }

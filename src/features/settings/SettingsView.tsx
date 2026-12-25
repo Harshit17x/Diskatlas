@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DEVICE, isAndroid } from '../../utils/platform';
 import { PageHeader } from '../../components/common/PageHeader';
 import { ThemePicker } from '../../components/common/ThemeSwitch';
 import { DiskAccessSetting } from '../../components/common/DiskAccess';
@@ -92,7 +93,7 @@ export const SettingsView: React.FC = () => {
         tabs={[
           { id: 'general', label: 'General' },
           { id: 'database', label: 'Database' },
-          { id: 'shortcuts', label: 'Shortcuts' },
+          ...(isAndroid ? [] : [{ id: 'shortcuts', label: 'Shortcuts' }]),
           { id: 'about', label: 'About' },
         ]}
         activeTab={activeTab}
@@ -104,7 +105,7 @@ export const SettingsView: React.FC = () => {
           <Card padding="md" className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xs font-semibold text-primary">Appearance</h2>
-              <p className="mt-0.5 text-2xs text-secondary">System follows your computer&apos;s setting.</p>
+              <p className="mt-0.5 text-2xs text-secondary">System follows your {DEVICE}&apos;s setting.</p>
             </div>
             <ThemePicker />
           </Card>
@@ -126,8 +127,8 @@ export const SettingsView: React.FC = () => {
                 type="text"
                 value={newExclusion}
                 onChange={(e) => setNewExclusion(e.target.value)}
-                placeholder="e.g. node_modules or /Users/you/Private"
-                className="flex-1 bg-elevated border border-border rounded px-3 py-1.5 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent"
+                placeholder={isAndroid ? 'e.g. .thumbnails or DCIM/Private' : 'e.g. node_modules or /Users/you/Private'}
+                className="min-w-0 flex-1 bg-elevated border border-border rounded px-3 py-1.5 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent"
               />
               <Button type="submit" variant="primary" size="sm">
                 Add
@@ -311,12 +312,12 @@ export const SettingsView: React.FC = () => {
         <Card padding="md">
           <h2 className="text-sm font-semibold tracking-tight">DiskAtlas {systemInfo?.appVersion}</h2>
           <p className="mt-1 text-2xs text-secondary">
-            Free and open source under the MIT licence. Your file names and sizes never leave this computer.
+            Free and open source under the MIT licence. Your file names and sizes never leave this {DEVICE}.
           </p>
           {systemInfo && (
             <dl className="mt-4 divide-y divide-border border-t border-border text-xs">
               {[
-                ['Computer', systemInfo.hostName],
+                ...(isAndroid ? [] : [['Computer', systemInfo.hostName]]),
                 ['System', `${systemInfo.osName} ${systemInfo.osVersion}`],
                 ['Processor', `${systemInfo.arch}, ${systemInfo.cpuCount} cores`],
                 ['Memory', formatBytes(systemInfo.totalMemoryBytes, 0)],

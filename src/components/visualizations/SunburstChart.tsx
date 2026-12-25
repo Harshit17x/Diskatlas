@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 // Adds .transition(); release builds drop it unless it is imported by name.
 import 'd3-transition';
+import { usePreviewStore } from '../../stores/previewStore';
 import type { HierarchicalNode } from '../../types/bindings';
 import { categoryColor } from '../../utils/categories';
 import { formatBytes } from '../../utils/formatters';
@@ -73,10 +74,12 @@ export const SunburstChart: React.FC<FolderChartProps> = ({ data, ...nav }) => {
       .join('path')
       .style('fill', sliceColor)
       .style('--slice-opacity', (d) => 1 - (d.depth - 1) * 0.2)
-      .attr('class', (d) => `sunburst-slice outline-none ${d.data.isDirectory && !d.data.isSynthetic ? 'cursor-pointer' : ''}`)
+      .attr('class', (d) => `sunburst-slice outline-none ${d.data.isSynthetic ? '' : 'cursor-pointer'}`)
       .attr('aria-label', (d) => `${d.data.name}, ${formatBytes(d.value ?? 0)}`)
       .on('click', (_event, d) => {
-        if (d.data.isDirectory && !d.data.isSynthetic) onDrillDown(d.data.path);
+        if (d.data.isSynthetic) return;
+        if (d.data.isDirectory) onDrillDown(d.data.path);
+        else usePreviewStore.getState().open(d.data.path);
       })
       .on('pointermove', (event, d) => {
         const [x, y] = d3.pointer(event, ref.current);

@@ -28,7 +28,8 @@ pub enum AppError {
     #[error("Item not found: {0}")]
     NotFound(String),
 
-    #[error("Validation failed: {0}")]
+    // Shown to people as it is.
+    #[error("{0}")]
     ValidationFailed(String),
 
     #[error("Security violation: {0}")]

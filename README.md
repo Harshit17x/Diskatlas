@@ -6,7 +6,7 @@
 
 <p align="center">
   See what is using your disk, and clean it up safely.<br>
-  Free, open source, and everything stays on your computer.
+  Free, open source, and everything stays on your device.
 </p>
 
 <p align="center">
@@ -68,16 +68,17 @@ Prefer not to? [Build it yourself](#build-it) from the source.
 - See which folders grew or shrank since the scan before.
 - Show any item in Finder or copy its path.
 - Save a scan as CSV or JSON.
+- Preview a photo, video, PDF, sound, text file or folder, and move a file to the Trash from there.
 - Find duplicate files, hidden files, leftovers from apps you removed, and files you have not opened in a while.
 
 The screenshots use made-up data.
 
 ## Is it safe?
 
-- Nothing is deleted automatically. You select items, review them and type a confirmation.
+- Nothing is deleted automatically. You select items, review them and confirm.
 - System folders, your home folder and its standard subfolders, drive roots and places like `.ssh` cannot be removed.
 - Every removal is written to a log you can read in the app.
-- The app makes no internet requests. Scan results are kept in a database on your computer.
+- The app makes no internet requests. Scan results are kept in a database on your device.
 
 More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 
@@ -86,6 +87,14 @@ More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. The ready-made download is for Apple Silicon Macs; on anything else, build it from source.
 
 macOS hides some folders from every app. The dashboard tells you when that happens and opens the right page: System Settings → Privacy & Security → Full Disk Access.
+
+### Android
+
+The same app also runs on phones with Android 11 or newer. There is no ready-made download yet, so [build it](#build-the-android-app).
+
+- It needs **All files access**, which you turn on in Android's settings. The app opens the right page.
+- Android has no shared trash, so DiskAtlas keeps its own. You can put items back until you empty it, and they use space until then.
+- Android does not let apps look inside other apps. That space is shown as one figure, "Apps & system".
 
 ## Build it
 
@@ -105,6 +114,17 @@ npm run tauri build
 ```
 
 The app is written to `src-tauri/target/release/bundle/`.
+
+### Build the Android app
+
+You also need JDK 17 or newer and the Android SDK with its NDK, both of which come with [Android Studio](https://developer.android.com/studio). Set `ANDROID_HOME` and `NDK_HOME`, then:
+
+```bash
+rustup target add aarch64-linux-android
+npx tauri android build --debug --target aarch64 --apk
+```
+
+The app is written to `src-tauri/gen/android/app/build/outputs/apk/`. The Android parts are in `src-tauri/gen/android` (Kotlin) and `src-tauri/src/services/android.rs`.
 
 ## Work on it
 

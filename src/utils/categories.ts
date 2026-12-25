@@ -1,3 +1,5 @@
+import { isAndroid } from './platform';
+
 /**
  * The 16 classifier categories shown as a few groups, each with one fixed colour, so a
  * colour always means the same thing on every screen.
@@ -36,7 +38,7 @@ const LABELS: Record<string, string> = {
   archives: 'Archives',
   backups: 'Backups',
   temporary: 'Temporary files',
-  os: 'macOS & system',
+  os: isAndroid ? 'System' : 'macOS & system',
   hidden: 'Hidden files',
   unknown: 'Unclassified',
   mixed: 'Mixed',

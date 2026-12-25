@@ -13,6 +13,7 @@ import { useVisualizationStore } from '../../stores/visualizationStore';
 import { CATEGORY_GROUPS, categoryGroup, categoryLabel } from '../../utils/categories';
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import { openInExplorer } from '../../utils/paths';
+import { isAndroid } from '../../utils/platform';
 import { DriveList } from '../drives/DriveList';
 import { ChangesCard } from './ChangesCard';
 import { RankedList } from './RankedList';
@@ -57,10 +58,11 @@ export const DashboardView: React.FC = () => {
       color: g.color,
       bytes: totals.get(g.id)!,
     }));
-    // System volumes, snapshots and protected folders use space a scan cannot read.
+    // System volumes, snapshots and protected folders use space a scan cannot read. On Android
+    // that is the apps, their private data and the system.
     const unscanned = used - list.reduce((sum, s) => sum + s.bytes, 0);
     if (unscanned > capacity * 0.001) {
-      list.push({ id: 'unscanned', label: 'Not scanned', bytes: unscanned, color: 'var(--cat-unscanned)' });
+      list.push({ id: 'unscanned', label: isAndroid ? 'Apps & system' : 'Not scanned', bytes: unscanned, color: 'var(--cat-unscanned)' });
     }
     return list;
   }, [analyticsData, hasScan, used, capacity]);
@@ -105,16 +107,16 @@ export const DashboardView: React.FC = () => {
           </p>
         </div>
         <Button variant="primary" icon={<Play className="h-3.5 w-3.5" />} onClick={startScan} disabled={isScanning}>
-          {hasScan ? 'Scan again' : 'Scan drive'}
+          {hasScan ? 'Scan again' : isAndroid ? 'Scan' : 'Scan drive'}
         </Button>
       </div>
 
       {isScanning && <ScanBanner />}
       <DiskAccessBanner />
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card padding="lg" className="lg:col-span-2">
-          <div className="grid items-center gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:grid-cols-[minmax(0,280px)_minmax(0,1fr)] xl:gap-8">
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:grid-cols-[minmax(0,280px)_minmax(0,1fr)] xl:gap-8">
             <StorageRing
               segments={segments}
               freeBytes={free}
@@ -180,7 +182,7 @@ export const DashboardView: React.FC = () => {
           </div>
         </Card>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-1">
           <Card padding="lg" className="flex flex-col justify-between gap-6">
             <div>
               <h2 className="text-2xs text-secondary">Free space</h2>
@@ -224,7 +226,7 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {hasScan && (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card padding="lg">
             <RankedList data={analyticsData!} onOpenFolder={openInExplorer} />
           </Card>

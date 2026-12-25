@@ -29,7 +29,7 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeTab, onChange, className
           aria-selected={isActive}
           data-active={isActive}
           onClick={() => onChange(tab.id)}
-          className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-2xs font-medium transition-colors ${
+          className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-2 md:py-1.5 text-2xs font-medium transition-colors ${
             isActive ? 'text-primary' : 'text-secondary hover:text-primary'
           }`}
         >

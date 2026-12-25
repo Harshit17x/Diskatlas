@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same as the canvas colour in src/app/index.css. -->
+<resources>
+    <color name="canvas_light">#FFFAFAFA</color>
+    <color name="canvas_dark">#FF000000</color>
+    <color name="icon_background">#FF0A0A0A</color>
+</resources>

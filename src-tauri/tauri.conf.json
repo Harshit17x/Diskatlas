@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset:; media-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
       "capabilities": ["default"]
     }
   },
@@ -43,6 +43,9 @@
     "shortDescription": "See what is using your disk, and clean it up safely",
     "longDescription": "DiskAtlas shows what is using the space on your drives, finds build output, caches and duplicates, and moves what you choose to the Trash. Everything stays on your computer.",
     "copyright": "Copyright © 2026 Harshit Bisht. MIT licence.",
+    "android": {
+      "minSdkVersion": 30
+    },
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-"

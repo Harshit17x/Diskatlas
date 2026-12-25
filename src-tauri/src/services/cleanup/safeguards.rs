@@ -97,6 +97,34 @@ const PROTECTED_CONTAINERS: &[&str] = &[
     "/var/log", "/var/tmp", "/var/lib", "/var/cache",
 ];
 
+/// Folders every Android phone has. Apps expect them, so only items inside them may be removed.
+const PROTECTED_ANDROID_FOLDERS: &[&str] = &[
+    "alarms", "android", "audiobooks", "dcim", "documents", "download", "movies", "music",
+    "notifications", "pictures", "podcasts", "recordings", "ringtones", "dcim/camera",
+    "android/data", "android/media", "android/obb",
+];
+
+/// On Android only shared storage can hold things worth cleaning up.
+fn check_android_storage(path: &Path) -> Option<&'static str> {
+    let lower = path.to_string_lossy().to_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+    let inside = match parts.as_slice() {
+        ["storage", "emulated", _user, inside @ ..] => inside,
+        ["storage", "emulated" | "self", ..] => &[],
+        ["storage", _card, inside @ ..] => inside,
+        _ => return Some("Only shared storage can be cleaned"),
+    };
+    if inside.is_empty() {
+        return Some("The storage itself cannot be deleted");
+    }
+    if inside[0] == ".diskatlastrash" {
+        return Some("DiskAtlas's own trash is emptied in the Cleanup Center");
+    }
+    PROTECTED_ANDROID_FOLDERS
+        .contains(&inside.join("/").as_str())
+        .then_some("Standard folder cannot be deleted; select items inside it instead")
+}
+
 /// Protects home folders, their standard subfolders, mounted volumes and every top-level
 /// directory. These are matched exactly, so ordinary files deeper down stay cleanable.
 fn check_user_data_roots(path: &Path) -> Option<&'static str> {
@@ -151,6 +179,11 @@ fn check_user_data_roots(path: &Path) -> Option<&'static str> {
 }
 
 fn check_path_against_rules(path: &Path) -> (bool, Option<&'static str>) {
+    if cfg!(target_os = "android") {
+        if let Some(reason) = check_android_storage(path) {
+            return (true, Some(reason));
+        }
+    }
     if let Some(reason) = check_user_data_roots(path) {
         return (true, Some(reason));
     }
@@ -391,6 +424,27 @@ mod tests {
             "/Users/alex/.npm/_cacache", "/Applications/Example.app", "/Volumes/Backup/old.iso",
             "C:\\Users\\Alex\\Downloads\\setup.exe", "C:\\Projects\\app\\target",
         ] {
+            assert_eq!(validate_path_safety(allowed).err(), None, "{allowed} must stay cleanable");
+        }
+    }
+
+    #[test]
+    fn test_android_storage_rules() {
+        for blocked in [
+            "/", "/data/app/x", "/system/app", "/storage", "/storage/emulated", "/storage/emulated/0",
+            "/storage/emulated/0/", "/storage/emulated/0/DCIM", "/storage/emulated/0/dcim/Camera",
+            "/storage/emulated/0/Download/", "/storage/emulated/0/Android/media",
+            "/storage/emulated/0/.DiskAtlasTrash/x", "/storage/1A2B-3C4D", "/storage/1A2B-3C4D/DCIM",
+            "/storage/self/primary",
+        ] {
+            assert!(check_android_storage(Path::new(blocked)).is_some(), "{blocked} must be protected");
+        }
+        for allowed in [
+            "/storage/emulated/0/Download/setup.apk", "/storage/emulated/0/DCIM/Camera/a.mp4",
+            "/storage/emulated/0/MyApp", "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/x.mp4",
+            "/storage/1A2B-3C4D/old.iso",
+        ] {
+            assert_eq!(check_android_storage(Path::new(allowed)), None, "{allowed} must stay cleanable");
             assert_eq!(validate_path_safety(allowed).err(), None, "{allowed} must stay cleanable");
         }
     }

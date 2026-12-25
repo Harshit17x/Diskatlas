@@ -8,12 +8,21 @@ impl SystemInspector {
         let mut sys = System::new_all();
         sys.refresh_all();
 
-        let os_name = System::name().unwrap_or_else(|| "Unknown OS".into());
+        // On Android this would be the model of the phone.
+        let os_name = if cfg!(target_os = "android") {
+            "Android".into()
+        } else {
+            System::name().unwrap_or_else(|| "Unknown OS".into())
+        };
         let os_version = System::os_version().unwrap_or_else(|| "".into());
         let kernel_version = System::kernel_version().unwrap_or_else(|| "".into());
         let host_name = System::host_name().unwrap_or_else(|| "localhost".into());
         let arch = std::env::consts::ARCH.to_string();
-        let cpu_count = sys.cpus().len();
+        // Android does not let apps list the processors.
+        let cpu_count = match sys.cpus().len() {
+            0 => std::thread::available_parallelism().map_or(1, |n| n.get()),
+            count => count,
+        };
         let total_memory_bytes = sys.total_memory();
         let app_version = env!("CARGO_PKG_VERSION").to_string();
 

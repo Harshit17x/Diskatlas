@@ -36,8 +36,8 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizeStyles = {
-    sm: 'text-2xs px-3 gap-1.5 h-8',
-    md: 'text-xs px-4 gap-2 h-9',
+    sm: 'text-2xs px-3 gap-1.5 h-9 md:h-8',
+    md: 'text-xs px-4 gap-2 h-10 md:h-9',
     lg: 'text-sm px-5 gap-2.5 h-11',
   };
 
