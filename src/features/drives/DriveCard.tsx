@@ -94,27 +94,25 @@ export const DriveCard: React.FC<DriveCardProps> = ({
       className="flex flex-col justify-between"
     >
       <div>
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
             <div
-              className={`w-9 h-9 rounded flex items-center justify-center ${
+              className={`w-9 h-9 flex-shrink-0 rounded flex items-center justify-center ${
                 isSelected ? 'bg-accent text-on-accent' : 'bg-elevated text-secondary'
               }`}
             >
               {getDriveIcon(drive.driveType)}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-xs font-semibold text-primary">{drive.name}</h3>
-                {drive.driveLetter ? (
+                <h3 className="truncate text-xs font-semibold text-primary" title={drive.name}>{drive.name}</h3>
+                {drive.driveLetter && (
                   <span className="text-xs tabular-nums text-accent font-bold">
                     [{drive.driveLetter}]
                   </span>
-                ) : (
-                  <span className="text-xs tabular-nums text-muted">({drive.mountPoint})</span>
                 )}
               </div>
-              <p className="text-2xs text-secondary tabular-nums mt-0.5">
+              <p className="mt-0.5 truncate text-2xs text-secondary tabular-nums">
                 {drive.fileSystem || 'Unknown FS'} • ID: {drive.id}
               </p>
             </div>
@@ -123,7 +121,7 @@ export const DriveCard: React.FC<DriveCardProps> = ({
           <div className="flex items-center gap-1.5">
             {drive.isSystem && <Badge variant="accent" size="sm">System</Badge>}
             {getDriveTypeBadge(drive.driveType)}
-            {drive.isReadOnly && <Badge variant="warning" size="sm">RO</Badge>}
+            {drive.isReadOnly && <Badge variant="warning" size="sm">Read-only</Badge>}
           </div>
         </div>
 
