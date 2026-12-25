@@ -276,7 +276,7 @@ type Args = Record<string, unknown> & { query?: Record<string, unknown> };
 const commands: Record<string, (args: Args) => unknown> = {
   get_drives: () => [drive],
   get_drive_details: () => ({ drive, busType: 'Apple Fabric', serialNumber: null, sectorsPerCluster: 8, bytesPerSector: 4096, isEncrypted: true, flags: ['journaled', 'local'] }),
-  get_system_info: () => ({ osName: 'macOS', osVersion: '27.2', kernelVersion: '27.2.0', hostName: 'demo-mac', arch: 'aarch64', cpuCount: 10, totalMemoryBytes: 34_359_738_368, appVersion: '1.1.0' }),
+  get_system_info: () => ({ osName: 'macOS', osVersion: '27.2', kernelVersion: '27.2.0', hostName: 'demo-mac', arch: 'aarch64', cpuCount: 10, totalMemoryBytes: 34_359_738_368, appVersion: '1.2.0' }),
   get_database_health: () => ({ status: 'healthy', migrationVersion: 14, dbPath: `${HOME}/Library/Application Support/com.diskatlas.app/diskatlas.db`, tablesCount: 17, dbSizeBytes: 212 * MB, walSizeBytes: 0 }),
   verify_database_integrity: () => ({ ok: true, details: ['ok'], dbSizeBytes: 212 * MB, walSizeBytes: 0 }),
   vacuum_database: () => ({ ok: true, previousBytes: 212 * MB, currentBytes: 208 * MB, reclaimedBytes: 4 * MB, message: 'Done' }),

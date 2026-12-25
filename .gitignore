@@ -26,3 +26,8 @@ Thumbs.db
 !.vscode/settings.json
 .idea
 *.log
+
+# Signing keys
+*.jks
+*.keystore
+*.p12

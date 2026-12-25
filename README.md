@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#download">Download for Mac</a> ·
+  <a href="#download">Download for Mac and Android</a> ·
   <a href="LICENSE">MIT licence</a> ·
   <a href="#build-it">Build it</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -22,13 +22,23 @@
 
 ## Download
 
-**[Download the latest version for Mac](https://github.com/Harshit17x/Diskatlas/releases/latest)** (Apple Silicon, macOS 11 or newer)
+**[Download the latest version](https://github.com/Harshit17x/Diskatlas/releases/latest)**: the `.dmg` for Macs (Apple Silicon, macOS 11 or newer) or the `.apk` for phones (Android 11 or newer).
+
+### On a Mac
 
 The app is **not signed by Apple yet**, so macOS blocks it the first time:
 
 1. Open the `.dmg` and drag DiskAtlas to Applications.
 2. Open DiskAtlas, then close the warning.
 3. Go to System Settings → Privacy & Security, scroll down and choose **Open Anyway**.
+
+### On Android
+
+The app is not in the Play Store, so Android asks before installing it:
+
+1. Download the `.apk` on your phone and open it.
+2. Allow your browser or file manager to install apps when Android asks. Play Protect may warn you about an app it does not know.
+3. Open DiskAtlas and turn on **All files access**, which it needs to measure your files.
 
 Prefer not to? [Build it yourself](#build-it) from the source.
 
@@ -84,13 +94,13 @@ More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 
 ## Status
 
-macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. The ready-made download is for Apple Silicon Macs; on anything else, build it from source.
+macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. The ready-made downloads are for Apple Silicon Macs and Android phones; on anything else, build it from source.
 
 macOS hides some folders from every app. The dashboard tells you when that happens and opens the right page: System Settings → Privacy & Security → Full Disk Access.
 
 ### Android
 
-The same app also runs on phones with Android 11 or newer. There is no ready-made download yet, so [build it](#build-the-android-app).
+The same app also runs on phones with Android 11 or newer. It has been tested on an emulator, not yet on a real phone.
 
 - It needs **All files access**, which you turn on in Android's settings. The app opens the right page.
 - Android has no shared trash, so DiskAtlas keeps its own. You can put items back until you empty it, and they use space until then.
@@ -124,7 +134,7 @@ rustup target add aarch64-linux-android
 npx tauri android build --debug --target aarch64 --apk
 ```
 
-The app is written to `src-tauri/gen/android/app/build/outputs/apk/`. The Android parts are in `src-tauri/gen/android` (Kotlin) and `src-tauri/src/services/android.rs`.
+The app is written to `src-tauri/gen/android/app/build/outputs/apk/`. For a release, leave out `--debug` and sign the result with `scripts/sign-android.sh`. The Android parts are in `src-tauri/gen/android` (Kotlin) and `src-tauri/src/services/android.rs`.
 
 ## Work on it
 

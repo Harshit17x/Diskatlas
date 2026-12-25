@@ -54,8 +54,8 @@ This compiles:
 - Optimized Rust backend with Link-Time Optimization (`lto = true`), single codegen unit (`codegen-units = 1`), and binary symbol stripping (`strip = true`).
 - Minified React 19 frontend bundle into `dist/`.
 - Windows Installer binaries in `src-tauri/target/release/bundle/`:
-  - **NSIS Installer**: `src-tauri/target/release/bundle/nsis/DiskAtlas_1.1.0_x64-setup.exe`
-  - **MSI Package**: `src-tauri/target/release/bundle/msi/DiskAtlas_1.1.0_x64_en-US.msi`
+  - **NSIS Installer**: `src-tauri/target/release/bundle/nsis/DiskAtlas_1.2.0_x64-setup.exe`
+  - **MSI Package**: `src-tauri/target/release/bundle/msi/DiskAtlas_1.2.0_x64_en-US.msi`
 
 ---
 
@@ -74,10 +74,10 @@ $TIMESTAMP_URL = "http://timestamp.digicert.com"
 signtool sign /f $CERT_PATH /p $CERT_PASSWORD /tr $TIMESTAMP_URL /td sha256 /fd sha256 "src-tauri\target\release\diskatlas.exe"
 
 # 2. Sign NSIS setup installer
-signtool sign /f $CERT_PATH /p $CERT_PASSWORD /tr $TIMESTAMP_URL /td sha256 /fd sha256 "src-tauri\target\release\bundle\nsis\DiskAtlas_1.1.0_x64-setup.exe"
+signtool sign /f $CERT_PATH /p $CERT_PASSWORD /tr $TIMESTAMP_URL /td sha256 /fd sha256 "src-tauri\target\release\bundle\nsis\DiskAtlas_1.2.0_x64-setup.exe"
 
 # 3. Verify digital signature
-signtool verify /pa /v "src-tauri\target\release\bundle\nsis\DiskAtlas_1.1.0_x64-setup.exe"
+signtool verify /pa /v "src-tauri\target\release\bundle\nsis\DiskAtlas_1.2.0_x64-setup.exe"
 ```
 
 ### Automated CI/CD Signing (GitHub Actions)
