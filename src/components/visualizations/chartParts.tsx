@@ -44,7 +44,7 @@ export const FolderToolbar: React.FC<Omit<FolderChartProps, 'data'> & { children
   children,
 }) => (
   <div className="flex flex-wrap items-center justify-between gap-3">
-    <nav aria-label="Folder" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-xs">
+    <nav aria-label="Folder" className="flex min-w-0 flex-1 basis-full items-center gap-0.5 overflow-x-auto text-xs md:basis-0">
       {breadcrumbs.map((crumb, i) => {
         const isLast = i === breadcrumbs.length - 1;
         const isPhoneStorage = crumb === '/storage/emulated/0';
