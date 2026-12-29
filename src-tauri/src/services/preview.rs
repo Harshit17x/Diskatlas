@@ -211,17 +211,17 @@ fn kind_of(file: &Path) -> (PreviewKind, &'static str) {
 
 /// macOS marks files whose contents were moved to iCloud.
 #[cfg(target_os = "macos")]
-fn is_only_in_cloud(meta: &Metadata) -> bool {
+pub fn is_only_in_cloud(meta: &Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
     const SF_DATALESS: u32 = 0x4000_0000;
     meta.st_flags() & SF_DATALESS != 0
 }
 
 #[cfg(windows)]
-use crate::services::scanner::fast_walker::is_only_in_cloud;
+pub use crate::services::scanner::fast_walker::is_only_in_cloud;
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn is_only_in_cloud(_meta: &Metadata) -> bool {
+pub fn is_only_in_cloud(_meta: &Metadata) -> bool {
     false
 }
 

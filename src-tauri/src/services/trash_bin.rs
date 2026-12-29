@@ -34,7 +34,17 @@ pub fn move_to_trash(path: &Path) -> std::result::Result<(), String> {
     if !crate::services::windows::has_recycle_bin(path) {
         return Err("This drive has no Recycle Bin, so the item could only be deleted for good".into());
     }
-    trash::delete(path).map_err(|e| e.to_string())
+    let result = trash::delete(path);
+    // Finder does it when it can, because only then its Put Back works. It cannot when the person
+    // did not let DiskAtlas control Finder.
+    #[cfg(target_os = "macos")]
+    if result.is_err() && path.symlink_metadata().is_ok() {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        let mut context = trash::TrashContext::new();
+        context.set_delete_method(DeleteMethod::NsFileManager);
+        return context.delete(path).map_err(|e| e.to_string());
+    }
+    result.map_err(|e| e.to_string())
 }
 
 #[cfg(target_os = "android")]

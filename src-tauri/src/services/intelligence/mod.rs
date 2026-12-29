@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection};
 use tracing::info;
@@ -262,7 +263,9 @@ impl IntelligenceService {
             let mut hash_groups: HashMap<String, Vec<(String, String, i64, String)>> = HashMap::new();
             for r in dup_rows {
                 let (path, name, size_bytes, cat, sha) = r?;
-                if belongs_to_installed_software(&path) {
+                let is_still_there = crate::services::analysis::current_version(Path::new(&path))
+                    .is_some_and(|(size, _)| size == size_bytes);
+                if !is_still_there || belongs_to_installed_software(&path) {
                     continue;
                 }
                 let category = cat.unwrap_or_else(|| "duplicates".to_string());
@@ -1057,11 +1060,20 @@ mod tests {
         insert_file(&conn, "/Users/me/code/tool/target/release", "CMakeLists.txt", 300, OLD);
 
         // Identical files the user has to choose between
-        for (parent, name) in [("/Users/me/a", "x.bin"), ("/Users/me/b", "x.bin")] {
-            insert_file(&conn, parent, name, 30 * MB, OLD);
+        let disk = std::env::temp_dir().join(format!("diskatlas_choose_{}", std::process::id()));
+        let copy = |folder: &str| disk.join(folder).join("x.bin").to_string_lossy().to_string();
+        for folder in ["a", "b", "gone"] {
+            let parent = disk.join(folder);
+            if folder != "gone" {
+                std::fs::create_dir_all(&parent).unwrap();
+                std::fs::File::create(parent.join("x.bin")).unwrap().set_len(30 * MB as u64).unwrap();
+            }
+            insert_file(&conn, &parent.to_string_lossy(), "x.bin", 30 * MB, OLD);
+            conn.execute("UPDATE files SET path = ?1 WHERE parent_path = ?2", [copy(folder), parent.to_string_lossy().to_string()])
+                .unwrap();
             conn.execute(
                 "INSERT INTO file_hashes (path, size_bytes, modified_at, sha256) VALUES (?1, ?2, ?3, 'same')",
-                params![format!("{parent}/{name}"), 30 * MB, OLD],
+                params![copy(folder), 30 * MB, OLD],
             )
             .unwrap();
         }
@@ -1101,8 +1113,9 @@ mod tests {
         }
         let copies: Vec<_> = recs.iter().filter(|r| r.path.ends_with("x.bin")).collect();
         assert_eq!(copies.len(), 1);
-        assert_eq!(copies[0].path, "/Users/me/b/x.bin");
-        assert_eq!(copies[0].reason, "Exact copy of '/Users/me/a/x.bin'.");
+        assert_eq!(copies[0].path, copy("b"));
+        assert_eq!(copies[0].reason, format!("Exact copy of '{}'.", copy("a")));
+        std::fs::remove_dir_all(&disk).unwrap();
         assert_eq!(paths.len(), 10, "unexpected recommendation in {paths:?}");
     }
 

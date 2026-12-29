@@ -1,7 +1,7 @@
 pub mod quick_sweep;
 pub mod safeguards;
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 use uuid::Uuid;
 use tracing::{info, warn};
@@ -255,7 +255,7 @@ impl CleanupService {
                 audit_session_id.as_deref(),
                 &item,
                 request.use_recycle_bin,
-            )?;
+            );
             if op_result.status == "success" {
                 successful_count += 1;
                 bytes_reclaimed += op_result.size_bytes;
@@ -311,7 +311,7 @@ impl CleanupService {
                 audit_session_id.as_deref(),
                 item,
                 request.use_recycle_bin,
-            )?;
+            );
             if op_result.status == "success" {
                 successful_count += 1;
                 bytes_reclaimed += op_result.size_bytes;
@@ -337,169 +337,113 @@ impl CleanupService {
         audit_session_id: Option<&str>,
         item: &DirectCleanupItemInput,
         use_recycle_bin: bool,
-    ) -> Result<CleanupOperationResult> {
-        // 1. Re-validate security safeguards & relative path traversal immediately before deletion
-        if let Err(reason) = safeguards::validate_path_safety(&item.path) {
-            warn!("Refusing to clean unsafe/protected path: {} ({})", item.path, reason);
-
-            Self::log_audit_event(
-                conn,
-                batch_id,
-                audit_session_id,
-                &item.path,
-                &item.name,
-                item.size_bytes,
-                &item.category,
-                &item.risk_level,
-                "skipped",
-                "blocked_security",
-                false,
-                Some(&reason),
-            )?;
-
-            return Ok(CleanupOperationResult {
-                id: item.id.clone(),
-                path: item.path.clone(),
-                name: item.name.clone(),
-                size_bytes: item.size_bytes,
-                status: "blocked_security".to_string(),
-                cleanup_method: "skipped".to_string(),
-                is_reversible: false,
-                error_message: Some(reason),
-            });
+    ) -> CleanupOperationResult {
+        let method = if use_recycle_bin { "recycle_bin" } else { "permanent_delete" };
+        let (status, method, error_message) = match Self::delete_item(conn, item, use_recycle_bin) {
+            Ok(()) => ("success", method, None),
+            Err((status @ ("blocked_security" | "not_found" | "last_copy"), reason)) => {
+                (status, "skipped", Some(reason))
+            }
+            Err((status, reason)) => (status, method, Some(reason)),
+        };
+        let is_reversible = method == "recycle_bin";
+        match &error_message {
+            None => info!(method, path = %item.path, "Cleanup deletion succeeded"),
+            Some(reason) => warn!(method, status, path = %item.path, %reason, "Not cleaned up"),
         }
 
-        let path_obj = Path::new(&item.path);
-
-        // 2. Validate current disk existence (symlink_metadata allows broken symlinks to still be deleted cleanly)
-        if Self::fs_symlink_missing(path_obj) {
-            let err_msg = "Path does not exist on disk (may have been moved or previously deleted)".to_string();
-            Self::log_audit_event(
-                conn,
-                batch_id,
-                audit_session_id,
-                &item.path,
-                &item.name,
-                item.size_bytes,
-                &item.category,
-                &item.risk_level,
-                "skipped",
-                "not_found",
-                false,
-                Some(&err_msg),
-            )?;
-
-            return Ok(CleanupOperationResult {
-                id: item.id.clone(),
-                path: item.path.clone(),
-                name: item.name.clone(),
-                size_bytes: item.size_bytes,
-                status: "not_found".to_string(),
-                cleanup_method: "skipped".to_string(),
-                is_reversible: false,
-                error_message: Some(err_msg),
-            });
+        // What happened on disk has happened. A problem with the records must not stop the rest.
+        if let Err(e) = Self::log_audit_event(
+            conn,
+            batch_id,
+            audit_session_id,
+            &item.path,
+            &item.name,
+            item.size_bytes,
+            &item.category,
+            &item.risk_level,
+            method,
+            // The table knows a fixed set of states.
+            if status == "last_copy" { "failed" } else { status },
+            is_reversible,
+            error_message.as_deref(),
+        ) {
+            warn!(path = %item.path, error = %e, "Could not write the cleanup history");
+        }
+        if matches!(status, "success" | "not_found") {
+            if let Err(e) = Self::record_deleted_path_in_db(conn, &item.id, &item.path) {
+                warn!(path = %item.path, error = %e, "Failed to update DB rollups after cleanup");
+            }
         }
 
-        // 3. Perform deletion (preferring reversible Recycle Bin / Trash)
-        let op_res: std::result::Result<(&str, bool), (&str, bool, &str, String)> =
-            if use_recycle_bin {
-                trash_bin::move_to_trash(path_obj)
-                    .map(|_| ("recycle_bin", true))
-                    .map_err(|err_str| {
-                        let lower = err_str.to_lowercase();
-                        let status = if lower.contains("permission") || lower.contains("access") {
-                            "permission_denied"
-                        } else if lower.contains("in use")
-                            || lower.contains("busy")
-                            || lower.contains("sharing")
-                        {
-                            "in_use"
-                        } else {
-                            "failed"
-                        };
-                        ("recycle_bin", true, status, err_str)
-                    })
-            } else {
-                Self::permanently_delete_path(path_obj)
-                    .map(|_| ("permanent_delete", false))
-                    .map_err(|e| {
-                        let status = match e.kind() {
-                            std::io::ErrorKind::PermissionDenied => "permission_denied",
-                            std::io::ErrorKind::NotFound => "not_found",
-                            _ => "failed",
-                        };
-                        ("permanent_delete", false, status, e.to_string())
-                    })
+        CleanupOperationResult {
+            id: item.id.clone(),
+            path: item.path.clone(),
+            name: item.name.clone(),
+            size_bytes: item.size_bytes,
+            status: status.to_string(),
+            cleanup_method: method.to_string(),
+            is_reversible,
+            error_message,
+        }
+    }
+
+    /// Checks one item again, right before it goes, and deletes it. An error is a status and a reason.
+    fn delete_item(
+        conn: &Connection,
+        item: &DirectCleanupItemInput,
+        use_recycle_bin: bool,
+    ) -> std::result::Result<(), (&'static str, String)> {
+        safeguards::validate_path_safety(&item.path).map_err(|reason| ("blocked_security", reason))?;
+        let path = Path::new(&item.path);
+        // Without following links, so that a broken link can still be deleted.
+        if std::fs::symlink_metadata(path).is_err() {
+            return Err(("not_found", "It is no longer there. It may have been moved or deleted already.".into()));
+        }
+        if item.id.starts_with("rec-dup-") && !Self::has_another_copy(conn, &item.path) {
+            return Err(("last_copy", "Kept, because no other copy is left or one of them changed.".into()));
+        }
+
+        if use_recycle_bin {
+            return trash_bin::move_to_trash(path).map_err(|reason| {
+                let lower = reason.to_lowercase();
+                let status = if ["permission", "access", "authorized", "permitted"].iter().any(|w| lower.contains(w)) {
+                    "permission_denied"
+                } else if ["in use", "busy", "sharing"].iter().any(|w| lower.contains(w)) {
+                    "in_use"
+                } else {
+                    "failed"
+                };
+                (status, reason)
+            });
+        }
+        Self::permanently_delete_path(path).map_err(|e| {
+            let status = match e.kind() {
+                std::io::ErrorKind::PermissionDenied => "permission_denied",
+                std::io::ErrorKind::NotFound => "not_found",
+                _ => "failed",
             };
+            (status, e.to_string())
+        })
+    }
 
-        match op_res {
-            Ok((method, is_reversible)) => {
-                info!(method = method, path = %item.path, "Cleanup deletion succeeded");
-                Self::log_audit_event(
-                    conn,
-                    batch_id,
-                    audit_session_id,
-                    &item.path,
-                    &item.name,
-                    item.size_bytes,
-                    &item.category,
-                    &item.risk_level,
-                    method,
-                    "success",
-                    is_reversible,
-                    None,
-                )?;
-
-                if let Err(e) = Self::record_deleted_path_in_db(
-                    conn,
-                    audit_session_id,
-                    &item.id,
-                    &item.path,
-                ) {
-                    warn!(path = %item.path, error = %e, "Failed to update DB rollups after cleanup");
-                }
-
-                Ok(CleanupOperationResult {
-                    id: item.id.clone(),
-                    path: item.path.clone(),
-                    name: item.name.clone(),
-                    size_bytes: item.size_bytes,
-                    status: "success".to_string(),
-                    cleanup_method: method.to_string(),
-                    is_reversible,
-                    error_message: None,
-                })
-            }
-            Err((method, is_reversible, status, err_str)) => {
-                warn!(method = method, path = %item.path, error = %err_str, "Cleanup deletion failed");
-                Self::log_audit_event(
-                    conn,
-                    batch_id,
-                    audit_session_id,
-                    &item.path,
-                    &item.name,
-                    item.size_bytes,
-                    &item.category,
-                    &item.risk_level,
-                    method,
-                    status,
-                    is_reversible,
-                    Some(&err_str),
-                )?;
-
-                Ok(CleanupOperationResult {
-                    id: item.id.clone(),
-                    path: item.path.clone(),
-                    name: item.name.clone(),
-                    size_bytes: item.size_bytes,
-                    status: status.to_string(),
-                    cleanup_method: method.to_string(),
-                    is_reversible,
-                    error_message: Some(err_str),
-                })
-            }
-        }
+    /// Whether a file with the same contents is still on disk. The copies may have been deleted or
+    /// edited since they were compared, also a moment ago in the same cleanup.
+    fn has_another_copy(conn: &Connection, path: &str) -> bool {
+        let copies = || -> rusqlite::Result<Vec<(String, i64, i64)>> {
+            conn.prepare(
+                "SELECT path, size_bytes, modified_at FROM file_hashes
+                 WHERE sha256 = (SELECT sha256 FROM file_hashes WHERE path = ?1)",
+            )?
+            .query_map([path], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect()
+        };
+        let copies = copies().unwrap_or_default();
+        let is_unchanged = |(path, size, modified): &(String, i64, i64)| {
+            crate::services::analysis::current_version(Path::new(path)) == Some((*size, *modified))
+        };
+        copies.iter().any(|copy| copy.0 == path && is_unchanged(copy))
+            && copies.iter().any(|copy| copy.0 != path && is_unchanged(copy))
     }
 
     fn existing_session_id(conn: &Connection, session_id: &str) -> Option<String> {
@@ -519,10 +463,6 @@ impl CleanupService {
         } else {
             None
         }
-    }
-
-    fn fs_symlink_missing(path_obj: &Path) -> bool {
-        std::fs::symlink_metadata(path_obj).is_err()
     }
 
     fn permanently_delete_path(path_obj: &Path) -> std::io::Result<()> {
@@ -550,162 +490,138 @@ impl CleanupService {
         }
     }
 
-    /// Atomically removes deleted items from recommendations/files/directories/file_hashes
-    /// and rolls back counts on `scan_sessions`, ancestor `directories`, `category_summaries`,
-    /// and `classification_summaries`.
-    fn record_deleted_path_in_db(
-        conn: &Connection,
-        session_id: Option<&str>,
-        item_id: &str,
-        path: &str,
-    ) -> Result<()> {
-        let child_pattern = crate::storage::child_like_pattern(path);
+    /// Removes a deleted item from the lists and takes its size off every total, in every scan
+    /// that still has its details.
+    fn record_deleted_path_in_db(conn: &Connection, item_id: &str, path: &str) -> Result<()> {
+        // Comparing instead of LIKE lets SQLite use its indexes.
+        let (low, high) = crate::storage::child_range(path);
+        let is_inside = "(path = ?1 OR (path >= ?2 AND path < ?3))";
 
         let tx = conn.unchecked_transaction()?;
-
-        // Always remove recommendation and cached file hashes regardless of session presence.
         tx.execute(
-            "DELETE FROM storage_recommendations WHERE id = ?1 OR path = ?2 OR path LIKE ?3 ESCAPE '\\'",
-            params![item_id, path, &child_pattern],
+            &format!("DELETE FROM storage_recommendations WHERE id = ?4 OR {is_inside}"),
+            params![path, low, high, item_id],
         )?;
-        tx.execute(
-            "DELETE FROM file_hashes WHERE path = ?1 OR path LIKE ?2 ESCAPE '\\'",
-            params![path, &child_pattern],
-        )?;
+        tx.execute(&format!("DELETE FROM file_hashes WHERE {is_inside}"), params![path, low, high])?;
 
-        if let Some(sid) = session_id {
-            let (removed_files, removed_bytes): (i64, i64) = tx.query_row(
-                "SELECT COALESCE(SUM(file_count), 0), COALESCE(SUM(total_bytes), 0)
-                 FROM file_rollup
-                 WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')",
-                params![sid, path, &child_pattern],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
+        let sessions: Vec<String> = tx
+            .prepare("SELECT id FROM scan_sessions")?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for sid in &sessions {
+            Self::take_out_of_scan(&tx, sid, path, &low, &high)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
 
-            let removed_dirs: i64 = tx.query_row(
-                "SELECT COUNT(*)
-                 FROM directories
-                 WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')",
-                params![sid, path, &child_pattern],
+    fn take_out_of_scan(tx: &Connection, sid: &str, path: &str, low: &str, high: &str) -> Result<()> {
+        let folder_parent: Option<Option<String>> = tx
+            .query_row(
+                "SELECT parent_path FROM directories WHERE session_id = ?1 AND path = ?2",
+                params![sid, path],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let is_folder = folder_parent.is_some();
+        let is_listed_file = !is_folder
+            && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM files WHERE session_id = ?1 AND path = ?2)",
+                params![sid, path],
                 |row| row.get(0),
             )?;
-
-            let deleted_dir_parent: Option<String> = tx
-                .query_row(
-                    "SELECT parent_path FROM directories WHERE session_id = ?1 AND path = ?2",
-                    params![sid, path],
-                    |row| row.get(0),
-                )
-                .ok()
-                .flatten();
-
-            // Capture per-category & per-classification rollups before deleting file rows
-            let mut cat_deltas: Vec<(String, i64, i64)> = Vec::new();
-            {
-                let mut stmt = tx.prepare(
-                    "SELECT category, SUM(file_count), SUM(total_bytes)
-                     FROM file_rollup
-                     WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')
-                     GROUP BY category",
-                )?;
-                let rows = stmt.query_map(params![sid, path, &child_pattern], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })?;
-                for r in rows {
-                    cat_deltas.push(r?);
-                }
-            }
-
-            let mut class_deltas: Vec<(String, Option<String>, Option<String>, i64, i64)> =
-                Vec::new();
-            {
-                let mut stmt = tx.prepare(
-                    "SELECT category, subcategory, app_name, SUM(file_count), SUM(total_bytes)
-                     FROM file_rollup
-                     WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')
-                     GROUP BY category, subcategory, app_name",
-                )?;
-                let rows = stmt.query_map(params![sid, path, &child_pattern], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
-                })?;
-                for r in rows {
-                    class_deltas.push(r?);
-                }
-            }
-
-            tx.execute(
-                "DELETE FROM files WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')",
-                params![sid, path, &child_pattern],
-            )?;
-            tx.execute(
-                "DELETE FROM directories WHERE session_id = ?1 AND (path = ?2 OR path LIKE ?3 ESCAPE '\\')",
-                params![sid, path, &child_pattern],
-            )?;
-
-            if removed_files > 0 || removed_bytes > 0 || removed_dirs > 0 {
-                tx.execute(
-                    "UPDATE scan_sessions
-                     SET total_files = MAX(0, total_files - ?1),
-                         total_bytes = MAX(0, total_bytes - ?2),
-                         total_directories = MAX(0, total_directories - ?3)
-                     WHERE id = ?4",
-                    params![removed_files, removed_bytes, removed_dirs, sid],
-                )?;
-            }
-
-            for (cat, cnt, bytes) in cat_deltas {
-                tx.execute(
-                    "UPDATE category_summaries
-                     SET file_count = MAX(0, file_count - ?1),
-                         total_bytes = MAX(0, total_bytes - ?2)
-                     WHERE session_id = ?3 AND category = ?4",
-                    params![cnt, bytes, sid, cat],
-                )?;
-            }
-            tx.execute(
-                "DELETE FROM category_summaries WHERE session_id = ?1 AND file_count <= 0 AND total_bytes <= 0",
-                [sid],
-            )?;
-
-            for (cat, subcat, app_name, cnt, bytes) in class_deltas {
-                tx.execute(
-                    "UPDATE classification_summaries
-                     SET file_count = MAX(0, file_count - ?1),
-                         total_bytes = MAX(0, total_bytes - ?2)
-                     WHERE session_id = ?3 AND category = ?4 AND subcategory IS ?5 AND app_name IS ?6",
-                    params![cnt, bytes, sid, cat, subcat, app_name],
-                )?;
-            }
-            tx.execute(
-                "DELETE FROM classification_summaries WHERE session_id = ?1 AND file_count <= 0 AND total_bytes <= 0",
-                [sid],
-            )?;
-
-            if let Some(parent_dir) = deleted_dir_parent {
-                tx.execute(
-                    "UPDATE directories
-                     SET dir_count = MAX(0, dir_count - 1)
-                     WHERE session_id = ?1 AND path = ?2",
-                    params![sid, parent_dir],
-                )?;
-            }
-
-            // Every surviving ancestor shrinks by the full amount removed, whether a single
-            // file or a whole directory tree was deleted.
-            let mut ancestor = parent_of(path);
-            while let Some(dir) = ancestor {
-                tx.execute(
-                    "UPDATE directories
-                     SET file_count = MAX(0, file_count - ?1),
-                         total_size_bytes = MAX(0, total_size_bytes - ?2)
-                     WHERE session_id = ?3 AND path = ?4",
-                    params![removed_files, removed_bytes, sid, dir],
-                )?;
-                ancestor = parent_of(dir);
-            }
+        if !is_folder && !is_listed_file {
+            return Ok(());
         }
 
-        tx.commit()?;
+        let parent = parent_of(path).unwrap_or(path);
+        let (is_removed, low, high) = if is_folder {
+            ("(parent_path = ?2 OR (parent_path >= ?3 AND parent_path < ?4))", low, high)
+        } else {
+            ("(path = ?2 AND parent_path >= ?3 AND parent_path <= ?4)", parent, parent)
+        };
+        let target = params![sid, path, low, high];
+
+        let mut groups: Vec<(String, Option<String>, Option<String>, i64, i64)> = Vec::new();
+        {
+            let mut stmt = tx.prepare(&format!(
+                "SELECT category, subcategory, app_name, SUM(file_count), SUM(total_bytes)
+                 FROM file_rollup WHERE session_id = ?1 AND {is_removed}
+                 GROUP BY category, subcategory, app_name"
+            ))?;
+            let rows = stmt.query_map(target, |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            })?;
+            for row in rows {
+                groups.push(row?);
+            }
+        }
+        let removed_files: i64 = groups.iter().map(|g| g.3).sum();
+        let removed_bytes: i64 = groups.iter().map(|g| g.4).sum();
+
+        tx.execute(&format!("DELETE FROM files WHERE session_id = ?1 AND {is_removed}"), target)?;
+        let removed_dirs = if is_folder {
+            tx.execute(
+                "DELETE FROM directories WHERE session_id = ?1 AND (path = ?2 OR (path >= ?3 AND path < ?4))",
+                target,
+            )?
+        } else {
+            0
+        };
+
+        tx.execute(
+            "UPDATE scan_sessions
+             SET total_files = MAX(0, total_files - ?1),
+                 total_bytes = MAX(0, total_bytes - ?2),
+                 total_directories = MAX(0, total_directories - ?3)
+             WHERE id = ?4",
+            params![removed_files, removed_bytes, removed_dirs as i64, sid],
+        )?;
+        for (category, subcategory, app_name, count, bytes) in groups {
+            tx.execute(
+                "UPDATE category_summaries
+                 SET file_count = MAX(0, file_count - ?1), total_bytes = MAX(0, total_bytes - ?2)
+                 WHERE session_id = ?3 AND category = ?4",
+                params![count, bytes, sid, category],
+            )?;
+            tx.execute(
+                "UPDATE classification_summaries
+                 SET file_count = MAX(0, file_count - ?1), total_bytes = MAX(0, total_bytes - ?2)
+                 WHERE session_id = ?3 AND category = ?4 AND subcategory IS ?5 AND app_name IS ?6",
+                params![count, bytes, sid, category, subcategory, app_name],
+            )?;
+        }
+        for table in ["category_summaries", "classification_summaries"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE session_id = ?1 AND file_count <= 0 AND total_bytes <= 0"),
+                [sid],
+            )?;
+        }
+
+        if let Some(Some(parent_dir)) = folder_parent {
+            tx.execute(
+                "UPDATE directories SET dir_count = MAX(0, dir_count - 1) WHERE session_id = ?1 AND path = ?2",
+                params![sid, parent_dir],
+            )?;
+        }
+        // Every surviving ancestor shrinks by the full amount removed, whether a single
+        // file or a whole directory tree was deleted.
+        let mut ancestor = parent_of(path);
+        while let Some(dir) = ancestor {
+            tx.execute(
+                "UPDATE directories
+                 SET file_count = MAX(0, file_count - ?1),
+                     total_size_bytes = MAX(0, total_size_bytes - ?2)
+                 WHERE session_id = ?3 AND path = ?4",
+                params![removed_files, removed_bytes, sid, dir],
+            )?;
+            ancestor = parent_of(dir);
+        }
+
+        // The developer page works out its lists again when it is opened next.
+        tx.execute("DELETE FROM developer_projects WHERE session_id = ?1", [sid])?;
+        tx.execute("DELETE FROM developer_ecosystem_summaries WHERE session_id = ?1", [sid])?;
+        tx.execute("DELETE FROM app_settings WHERE key = ?1", [format!("dev_analyzed:{sid}")])?;
         Ok(())
     }
 
@@ -1135,7 +1051,7 @@ mod tests {
         )
         .unwrap();
 
-        CleanupService::record_deleted_path_in_db(&conn, Some("s"), "x", "/p/app/node_modules").unwrap();
+        CleanupService::record_deleted_path_in_db(&conn, "x", "/p/app/node_modules").unwrap();
 
         let dir = |path: &str| -> (i64, i64) {
             conn.query_row(
@@ -1157,6 +1073,46 @@ mod tests {
             .query_row("SELECT group_concat(category || ':' || total_bytes) FROM category_summaries", [], |r| r.get(0))
             .unwrap();
         assert_eq!(categories, "documents:100");
+    }
+
+    #[test]
+    fn the_last_copy_of_a_file_is_kept() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrator::run(&mut conn).unwrap();
+        let dir = std::env::temp_dir().join(format!("diskatlas_copies_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let copies: Vec<DirectCleanupItemInput> = ["one", "two", "three"]
+            .iter()
+            .map(|name| {
+                let file = dir.join(name);
+                fs::write(&file, "the same").unwrap();
+                let path = file.to_string_lossy().to_string();
+                let (size, modified) = crate::services::analysis::current_version(&file).unwrap();
+                conn.execute(
+                    "INSERT INTO file_hashes (path, size_bytes, modified_at, sha256) VALUES (?1, ?2, ?3, 'same')",
+                    params![path, size, modified],
+                )
+                .unwrap();
+                DirectCleanupItemInput {
+                    id: format!("rec-dup-{name}"),
+                    path,
+                    name: name.to_string(),
+                    size_bytes: size,
+                    category: "duplicates".into(),
+                    risk_level: "low".into(),
+                }
+            })
+            .collect();
+        let delete = |item| CleanupService::process_single_cleanup_item(&conn, "b", None, item, false).status;
+
+        // Edited since: it is not a copy any more, so the third one is the only other copy.
+        fs::write(dir.join("two"), "something else").unwrap();
+        assert_eq!(delete(&copies[1]), "last_copy");
+        assert_eq!(delete(&copies[0]), "success");
+        assert_eq!(delete(&copies[2]), "last_copy");
+        assert!(dir.join("two").exists() && dir.join("three").exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

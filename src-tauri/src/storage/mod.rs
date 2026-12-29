@@ -91,6 +91,14 @@ pub fn escape_like_pattern(input: &str) -> String {
 }
 
 /// Builds an escaped SQLite `LIKE` prefix pattern matching direct and nested descendants of `path`.
+/// Everything inside a folder sorts from the first text up to, but not including, the second.
+pub fn child_range(path: &str) -> (String, String) {
+    let is_windows = path.contains('\\') && !path.contains('/');
+    let (separator, next) = if is_windows { ('\\', ']') } else { ('/', '0') };
+    let folder = path.trim_end_matches(['/', '\\']);
+    (format!("{folder}{separator}"), format!("{folder}{next}"))
+}
+
 pub fn child_like_pattern(path: &str) -> String {
     let sep = if path.contains('\\') && !path.contains('/') {
         '\\'

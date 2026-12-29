@@ -15,7 +15,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 
 use crate::commands::{
     analysis::{
-        find_duplicates, get_forgotten_files, get_hidden_files, get_large_files,
+        find_duplicates, get_forgotten_files, get_hidden_files, get_large_files, stop_duplicate_search,
         get_unknown_storage,
     },
     applications::inspect_installed_applications,
@@ -160,6 +160,7 @@ pub fn run() {
             get_large_files,
             get_hidden_files,
             find_duplicates,
+            stop_duplicate_search,
             get_forgotten_files,
             get_unknown_storage,
             get_storage_intelligence,

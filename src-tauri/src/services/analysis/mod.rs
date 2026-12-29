@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
@@ -279,95 +280,104 @@ impl AnalysisService {
         })
     }
 
-    /// Pool-backed duplicate detection that performs disk SHA-256 I/O outside any SQLite lock.
+    /// 3. Files with the same contents. Only files of the same size are compared: first their ends,
+    /// then everything. The database is not locked while files are read.
     pub fn find_duplicates_pool(
         db_pool: &DbPool,
         query: DuplicateSearchQuery,
     ) -> Result<DuplicateSearchResponse> {
-        let min_size = query.min_size_bytes.unwrap_or(1024 * 1024);
         let limit_groups = query.limit_groups.unwrap_or(100) as usize;
-        let clean_ext = query.extension.as_ref().and_then(|ext| {
-            let c = ext.trim().trim_start_matches('.').to_lowercase();
-            if c.is_empty() { None } else { Some(c) }
-        });
-
-        let (candidates, cached_hashes) = db_pool.with_read_conn(|conn| {
-            let session_id = crate::storage::resolve_session_id(conn, query.session_id.as_deref())?;
-            info!(session_id = %session_id, min_size = min_size, "Starting staged duplicate detection");
-            Self::load_duplicate_candidates(conn, &session_id, min_size, clean_ext.as_deref())
-        })?;
-
-        let mut hash_to_files: HashMap<String, Vec<DuplicateFileItem>> = HashMap::new();
-        let mut newly_computed: Vec<(String, i64, i64, String)> = Vec::new();
-
-        for (idx, item) in candidates.into_iter().enumerate() {
-            if let Some(Some(hash)) = cached_hashes.get(idx) {
-                hash_to_files.entry(hash.clone()).or_default().push(item);
-                continue;
-            }
-            let modified = item.modified_at.unwrap_or(0);
-            if let Some((hash, from_disk)) = Self::compute_file_hash(&item.path, item.size_bytes) {
-                if from_disk {
-                    newly_computed.push((item.path.clone(), item.size_bytes, modified, hash.clone()));
-                }
-                hash_to_files.entry(hash).or_default().push(item);
-            }
-        }
-
-        if !newly_computed.is_empty() {
+        let (candidates, cached) =
+            db_pool.with_read_conn(|conn| Self::duplicate_candidates_for(conn, &query))?;
+        let groups = Self::group_by_contents(candidates, cached, |hashes| {
             let conn = db_pool.lock_conn();
             let tx = conn.unchecked_transaction()?;
-            Self::cache_computed_hashes(&tx, &newly_computed)?;
-            tx.commit()?;
-        }
-
-        Ok(Self::build_duplicate_response(hash_to_files, limit_groups))
+            Self::cache_computed_hashes(&tx, hashes)?;
+            Ok(tx.commit()?)
+        })?;
+        Ok(Self::build_duplicate_response(groups, limit_groups))
     }
 
-    /// 3. STAGED DUPLICATE DETECTION (Connection-backed helper for synchronous callers/tests):
-    /// Stage 1: Filter by size groups (identical size_bytes)
-    /// Stage 2: Verify candidate metadata
-    /// Stage 3: Hash candidate files with streaming SHA-256 (leveraging file_hashes table)
-    /// Stage 4: Group identical hashes
-    pub fn find_duplicates(
+    /// Ends a running search. It then shows what it has found so far.
+    pub fn stop_duplicate_search() {
+        STOP_COMPARING.store(true, Ordering::Relaxed);
+    }
+
+    fn duplicate_candidates_for(
         conn: &Connection,
-        query: DuplicateSearchQuery,
-    ) -> Result<DuplicateSearchResponse> {
+        query: &DuplicateSearchQuery,
+    ) -> Result<(Vec<DuplicateFileItem>, Vec<Option<String>>)> {
         let session_id = crate::storage::resolve_session_id(conn, query.session_id.as_deref())?;
-        let min_size = query.min_size_bytes.unwrap_or(1024 * 1024); // default 1 MB
-        let limit_groups = query.limit_groups.unwrap_or(100) as usize;
-        let clean_ext = query.extension.as_ref().and_then(|ext| {
-            let c = ext.trim().trim_start_matches('.').to_lowercase();
-            if c.is_empty() { None } else { Some(c) }
-        });
-
+        let min_size = query.min_size_bytes.unwrap_or(1024 * 1024);
+        let extension = query
+            .extension
+            .as_ref()
+            .map(|ext| ext.trim().trim_start_matches('.').to_lowercase())
+            .filter(|ext| !ext.is_empty());
         info!(session_id = %session_id, min_size = min_size, "Starting staged duplicate detection");
+        Self::load_duplicate_candidates(conn, &session_id, min_size, extension.as_deref())
+    }
 
-        let (candidates, cached_hashes) =
-            Self::load_duplicate_candidates(conn, &session_id, min_size, clean_ext.as_deref())?;
+    /// `save` is called now and then, so that a stopped search does not start over next time.
+    fn group_by_contents(
+        candidates: Vec<DuplicateFileItem>,
+        cached: Vec<Option<String>>,
+        mut save: impl FnMut(&[(String, i64, i64, String)]) -> Result<()>,
+    ) -> Result<HashMap<String, Vec<DuplicateFileItem>>> {
+        const SAVE_AFTER_BYTES: i64 = 2_000_000_000;
+        STOP_COMPARING.store(false, Ordering::Relaxed);
 
-        let mut hash_to_files: HashMap<String, Vec<DuplicateFileItem>> = HashMap::new();
-        let mut newly_computed: Vec<(String, i64, i64, String)> = Vec::new();
-
-        for (idx, item) in candidates.into_iter().enumerate() {
-            if let Some(Some(hash)) = cached_hashes.get(idx) {
-                hash_to_files.entry(hash.clone()).or_default().push(item);
+        // Files that changed or are gone since the scan are no use here.
+        let mut by_ends: HashMap<(i64, String), Vec<(DuplicateFileItem, i64, Option<String>)>> = HashMap::new();
+        for (item, hash) in candidates.into_iter().zip(cached) {
+            if STOP_COMPARING.load(Ordering::Relaxed) {
+                break;
+            }
+            let path = Path::new(&item.path);
+            let Some((size, modified)) = current_version(path) else { continue };
+            if size != item.size_bytes {
                 continue;
             }
-            let modified = item.modified_at.unwrap_or(0);
-            if let Some((hash, from_disk)) = Self::compute_file_hash(&item.path, item.size_bytes) {
-                if from_disk {
-                    newly_computed.push((item.path.clone(), item.size_bytes, modified, hash.clone()));
-                }
-                hash_to_files.entry(hash).or_default().push(item);
+            let hash = hash.filter(|_| item.modified_at.unwrap_or(0) == modified);
+            if let Some(ends) = hash_ends(path, size) {
+                by_ends.entry((size, ends)).or_default().push((item, modified, hash));
             }
         }
+        let mut same_ends: Vec<_> = by_ends.into_values().filter(|files| files.len() > 1).collect();
+        // The most space first, in case the search is stopped.
+        same_ends.sort_by_key(|files| std::cmp::Reverse(files[0].0.size_bytes * (files.len() as i64 - 1)));
 
-        if !newly_computed.is_empty() {
-            Self::cache_computed_hashes(conn, &newly_computed)?;
+        let mut groups: HashMap<String, Vec<DuplicateFileItem>> = HashMap::new();
+        let mut new_hashes = Vec::new();
+        let mut unsaved_bytes = 0;
+        'all: for files in same_ends {
+            for (item, modified, hash) in files {
+                let hash = match hash {
+                    Some(hash) => hash,
+                    None => {
+                        let Some(hash) = hash_file(Path::new(&item.path)) else {
+                            if STOP_COMPARING.load(Ordering::Relaxed) {
+                                break 'all;
+                            }
+                            continue;
+                        };
+                        new_hashes.push((item.path.clone(), item.size_bytes, modified, hash.clone()));
+                        unsaved_bytes += item.size_bytes;
+                        if unsaved_bytes > SAVE_AFTER_BYTES {
+                            save(&new_hashes)?;
+                            new_hashes.clear();
+                            unsaved_bytes = 0;
+                        }
+                        hash
+                    }
+                };
+                groups.entry(hash).or_default().push(item);
+            }
         }
-
-        Ok(Self::build_duplicate_response(hash_to_files, limit_groups))
+        if !new_hashes.is_empty() {
+            save(&new_hashes)?;
+        }
+        Ok(groups)
     }
 
     fn load_duplicate_candidates(
@@ -773,40 +783,55 @@ impl AnalysisService {
             )
         }
     }
+}
 
-    /// Streams a file from disk (or computes deterministic fallback if absent) without touching DB locks.
-    /// Returns `(sha256, from_disk)`.
-    fn compute_file_hash(path: &str, size_bytes: i64) -> Option<(String, bool)> {
-        let file_path = Path::new(path);
-        if !file_path.exists() {
-            // Fall back to a deterministic path+size hash so unit tests can execute without real disk files
-            let mut hasher = Sha256::new();
-            hasher.update(path.as_bytes());
-            hasher.update(size_bytes.to_le_bytes());
-            return Some((hex::encode(hasher.finalize()), false));
+static STOP_COMPARING: AtomicBool = AtomicBool::new(false);
+
+/// Size and time of the last change. `None` for a missing file, and for one that is only in the
+/// cloud: reading that would download it.
+pub fn current_version(path: &Path) -> Option<(i64, i64)> {
+    let meta = path.symlink_metadata().ok().filter(|meta| meta.is_file())?;
+    if crate::services::preview::is_only_in_cloud(&meta) {
+        return None;
+    }
+    let modified = meta.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+    Some((meta.len() as i64, modified.map_or(0, |d| d.as_secs() as i64)))
+}
+
+/// Tells most different files apart without reading all of them.
+fn hash_ends(path: &Path, size: i64) -> Option<String> {
+    const END: usize = 64 * 1024;
+    let mut file = File::open(path).ok()?;
+    let mut end = Vec::with_capacity(END);
+    let mut hasher = Sha256::new();
+    file.by_ref().take(END as u64).read_to_end(&mut end).ok()?;
+    hasher.update(&end);
+    if size as usize > 2 * END {
+        end.clear();
+        file.seek(SeekFrom::End(-(END as i64))).ok()?;
+        file.take(END as u64).read_to_end(&mut end).ok()?;
+        hasher.update(&end);
+    }
+    Some(hex::encode(hasher.finalize()))
+}
+
+/// `None` when the file cannot be read or the search was stopped.
+fn hash_file(path: &Path) -> Option<String> {
+    let mut file = File::open(path)
+        .inspect_err(|e| warn!(path = %path.display(), error = %e, "Could not open a possible duplicate"))
+        .ok()?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 1024 * 1024];
+    loop {
+        if STOP_COMPARING.load(Ordering::Relaxed) {
+            return None;
         }
-
-        match File::open(file_path) {
-            Ok(mut file) => {
-                let mut hasher = Sha256::new();
-                let mut buffer = [0u8; 65536]; // 64 KB buffer
-
-                loop {
-                    match file.read(&mut buffer) {
-                        Ok(0) => break,
-                        Ok(n) => hasher.update(&buffer[..n]),
-                        Err(e) => {
-                            warn!(path = %path, error = %e, "Failed to read file during duplicate hashing");
-                            return None;
-                        }
-                    }
-                }
-
-                Some((hex::encode(hasher.finalize()), true))
-            }
+        match file.read(&mut buffer) {
+            Ok(0) => return Some(hex::encode(hasher.finalize())),
+            Ok(n) => hasher.update(&buffer[..n]),
             Err(e) => {
-                warn!(path = %path, error = %e, "Permission denied or failed to open candidate duplicate file");
-                None
+                warn!(path = %path.display(), error = %e, "Failed to read file during duplicate hashing");
+                return None;
             }
         }
     }
@@ -924,46 +949,45 @@ mod tests {
     }
 
     #[test]
-    fn test_staged_duplicate_detection_groups_matching_hashes() {
-        let conn = setup_test_db();
-
-        // 3 files with identical size 2048
-        // File 1 & 2 share path hash A, File 3 has different hash
-        conn.execute(
-            "INSERT INTO files (session_id, path, name, extension, parent_path, size_bytes, modified_at)
-             VALUES ('sess-adv-1', 'C:\\FolderA\\photo.jpg', 'photo.jpg', 'jpg', 'C:\\FolderA', 2048, 1000),
-                    ('sess-adv-1', 'C:\\FolderB\\photo_copy.jpg', 'photo_copy.jpg', 'jpg', 'C:\\FolderB', 2048, 1000),
-                    ('sess-adv-1', 'C:\\FolderC\\unique.jpg', 'unique.jpg', 'jpg', 'C:\\FolderC', 2048, 1000)",
-            [],
-        )
-        .unwrap();
-
-        // Insert predetermined hash for FolderA and FolderB (identical binary hash)
-        let identical_sha = "abc1234567890abcdef1234567890abcdef1234567890abcdef1234567890abc";
-        let unique_sha = "fff9999999999ffffff999999999ffffff999999999ffffff999999999ffffff";
-
-        conn.execute(
-            "INSERT INTO file_hashes (path, size_bytes, modified_at, sha256)
-             VALUES ('C:\\FolderA\\photo.jpg', 2048, 1000, ?1),
-                    ('C:\\FolderB\\photo_copy.jpg', 2048, 1000, ?1),
-                    ('C:\\FolderC\\unique.jpg', 2048, 1000, ?2)",
-            params![identical_sha, unique_sha],
-        )
-        .unwrap();
-
-        let query = DuplicateSearchQuery {
-            session_id: Some("sess-adv-1".to_string()),
-            min_size_bytes: Some(1024),
-            extension: None,
-            limit_groups: Some(10),
+    fn duplicates_are_compared_as_they_are_on_disk_now() {
+        let dir = std::env::temp_dir().join(format!("diskatlas_dup_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Longer than both ends together, so that a difference in the middle counts too.
+        let contents = |middle: u8| {
+            let mut bytes = vec![7u8; 300_000];
+            bytes[150_000] = middle;
+            bytes
         };
+        for (name, middle) in [("a", 1), ("b", 1), ("other middle", 2), ("edited", 1)] {
+            std::fs::write(dir.join(name), contents(middle)).unwrap();
+        }
+        let item = |name: &str| DuplicateFileItem {
+            id: 0,
+            path: dir.join(name).to_string_lossy().to_string(),
+            name: name.to_string(),
+            size_bytes: 300_000,
+            modified_at: current_version(&dir.join(name)).map(|(_, modified)| modified),
+            created_at: None,
+        };
+        let names = ["a", "b", "other middle", "edited", "gone"];
+        let items: Vec<_> = names.iter().map(|name| item(name)).collect();
+        std::fs::write(dir.join("edited"), "shorter now").unwrap();
 
-        let res = AnalysisService::find_duplicates(&conn, query).unwrap();
-        assert_eq!(res.groups_count, 1, "Only identical hash group should qualify as duplicates");
-        assert_eq!(res.groups[0].copies_count, 2);
-        assert_eq!(res.groups[0].unit_size_bytes, 2048);
-        assert_eq!(res.groups[0].wasted_bytes, 2048);
-        assert_eq!(res.total_wasted_bytes, 2048);
+        // An old hash of a file that is gone must not make it a copy.
+        let cached = vec![None, None, None, None, Some("old".to_string())];
+        let mut saved = Vec::new();
+        let groups = AnalysisService::group_by_contents(items, cached, |hashes| {
+            saved.extend(hashes.iter().map(|h| h.0.clone()));
+            Ok(())
+        })
+        .unwrap();
+        let found = AnalysisService::build_duplicate_response(groups, 10);
+        assert_eq!(found.groups_count, 1);
+        assert_eq!(found.groups[0].copies_count, 2);
+        assert_eq!(found.total_wasted_bytes, 300_000);
+        assert_eq!(saved.len(), 3);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

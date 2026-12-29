@@ -553,7 +553,8 @@ impl DbPool {
     /// Retention rule per `drive_id`:
     /// - Never prunes currently `running` or `paused` sessions.
     /// - Retains full row-level details ONLY for the newest completed session (preferring
-    ///   sessions with `total_files > 0`) on that drive, or—if no completed session exists—
+    ///   sessions with `total_files > 0`) of each scanned folder, for a few folders per drive, so
+    ///   that scanning one folder does not throw away the scan of the whole drive. Or—if no completed session exists—
     ///   the newest non-empty `interrupted`/`cancelled` fallback session when requested.
     /// - Lightweight history records (`scan_sessions`, `category_summaries`, `storage_snapshots`)
     ///   are ALWAYS preserved.
@@ -568,19 +569,20 @@ impl DbPool {
             }
         }
         self.with_read_conn(|conn| {
-            use std::collections::HashMap;
+            use std::collections::{HashMap, HashSet};
 
             #[derive(Clone)]
             struct SessRow {
                 id: String,
                 drive_id: String,
+                root_path: String,
                 status: String,
                 total_files: i64,
             }
 
             let rows_vec: Vec<SessRow> = if let Some(did) = drive_filter {
                 let mut stmt = conn.prepare(
-                    "SELECT id, drive_id, status, COALESCE(total_files, 0)
+                    "SELECT id, drive_id, status, COALESCE(total_files, 0), root_path
                      FROM scan_sessions
                      WHERE drive_id = ?1
                      ORDER BY (CASE WHEN COALESCE(total_files, 0) > 0 THEN 0 ELSE 1 END) ASC,
@@ -593,12 +595,13 @@ impl DbPool {
                         drive_id: r.get(1)?,
                         status: r.get(2)?,
                         total_files: r.get(3)?,
+                        root_path: r.get(4)?,
                     })
                 })?;
                 mapped.filter_map(|r| r.ok()).collect()
             } else {
                 let mut stmt = conn.prepare(
-                    "SELECT id, drive_id, status, COALESCE(total_files, 0)
+                    "SELECT id, drive_id, status, COALESCE(total_files, 0), root_path
                      FROM scan_sessions
                      ORDER BY (CASE WHEN COALESCE(total_files, 0) > 0 THEN 0 ELSE 1 END) ASC,
                               started_at DESC,
@@ -610,6 +613,7 @@ impl DbPool {
                         drive_id: r.get(1)?,
                         status: r.get(2)?,
                         total_files: r.get(3)?,
+                        root_path: r.get(4)?,
                     })
                 })?;
                 mapped.filter_map(|r| r.ok()).collect()
@@ -634,25 +638,25 @@ impl DbPool {
             let mut candidates: Vec<String> = Vec::new();
 
             for (_drive, list) in by_drive {
-                let keep_id: Option<String> = list
+                const FOLDERS_PER_DRIVE: usize = 4;
+                let mut roots: HashSet<&str> = HashSet::new();
+                let mut keep_ids: Vec<String> = list
                     .iter()
-                    .find(|s| is_completed(&s.status))
+                    .filter(|s| is_completed(&s.status) && roots.insert(&s.root_path))
+                    .take(FOLDERS_PER_DRIVE)
                     .map(|s| s.id.clone())
-                    .or_else(|| {
-                        if preserve_latest_fallback_if_no_completed {
-                            list.iter()
-                                .find(|s| is_fallback(&s.status, s.total_files))
-                                .map(|s| s.id.clone())
-                        } else {
-                            None
-                        }
-                    });
+                    .collect();
+                if keep_ids.is_empty() && preserve_latest_fallback_if_no_completed {
+                    keep_ids.extend(
+                        list.iter().find(|s| is_fallback(&s.status, s.total_files)).map(|s| s.id.clone()),
+                    );
+                }
 
                 for s in list {
                     if is_active(&s.status) {
                         continue;
                     }
-                    if keep_id.as_deref() == Some(s.id.as_str()) {
+                    if keep_ids.contains(&s.id) {
                         continue;
                     }
 

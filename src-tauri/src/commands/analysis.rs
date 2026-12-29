@@ -45,6 +45,12 @@ pub async fn find_duplicates(
 }
 
 #[command]
+pub async fn stop_duplicate_search() -> Result<()> {
+    AnalysisService::stop_duplicate_search();
+    Ok(())
+}
+
+#[command]
 pub async fn get_forgotten_files(
     query: ForgottenFilesQuery,
     db: State<'_, DbPool>,
