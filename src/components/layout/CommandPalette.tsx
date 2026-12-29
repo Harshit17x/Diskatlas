@@ -15,6 +15,7 @@ import type { SearchHit } from '../../types/bindings';
 import { formatBytes } from '../../utils/formatters';
 import { FILE_MANAGER, exportScan, openInExplorer, revealPath } from '../../utils/paths';
 import { isMobile, shortcut as shortcutLabel } from '../../utils/platform';
+import { useRefresh } from '../../utils/refresh';
 import { resolvePreferredSessionId } from '../../utils/session';
 import { safeInvoke } from '../../utils/tauri';
 import { PathActions } from '../common/PathActions';
@@ -99,6 +100,9 @@ export const CommandPalette: React.FC = () => {
   const term = query.trim();
   const canSearch = commandPaletteOpen && term.length >= MIN_SEARCH_LENGTH;
   const [found, setFound] = useState<{ term: string; hits: SearchHit[] } | null>(null);
+  // A file can be deleted from its preview while the results are still open.
+  const [changes, setChanges] = useState(0);
+  useRefresh(() => setChanges((n) => n + 1));
   useEffect(() => {
     if (!canSearch) return setFound(null);
     let current = true;
@@ -114,7 +118,7 @@ export const CommandPalette: React.FC = () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [canSearch, term]);
+  }, [canSearch, term, changes]);
   const isSearching = canSearch && found?.term !== term;
 
   const filtered = useMemo<CommandItem[]>(

@@ -13,12 +13,12 @@ trap 'xcrun simctl delete "$phone"' EXIT
 xcrun simctl bootstatus "$phone" -b > /dev/null
 PS4='+ $(date +%T) '; set -x
 xcrun simctl install "$phone" "$app"
-xcrun simctl privacy "$phone" grant photos "$bundle"
 xcrun simctl addmedia "$phone" ../../docs/screenshots/*.png
 
 files="$(xcrun simctl get_app_container "$phone" "$bundle" data)/Documents"
 mkdir -p "$files/Projects/shop"
-mkfile -n 40m "$files/trip.mp4"
+# A file with real contents: DiskAtlas counts the space a file uses, not the size it claims.
+head -c 40000000 /dev/zero > "$files/trip.mp4"
 node -e 'process.stdout.write("milk and coffee\n".repeat(125000))' > "$files/notes.txt"
 head -c 3000000 /dev/zero > "$files/Projects/shop/plan.bin"
 

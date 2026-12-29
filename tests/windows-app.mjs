@@ -167,6 +167,9 @@ try {
     const bin = execFileSync('powershell', ['-NoProfile', '-Command',
       "(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name }"], { encoding: 'utf8' });
     assert.match(bin, /shopping list/);
+    await until('the search to forget the file', `!document.querySelector('button[aria-label^="Preview "][aria-label$="shopping list.txt"]')`);
+    await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await until('the search to close', `!document.querySelector('input[type="text"]')?.closest('[role="dialog"]')`);
   });
   await step('system files stay', async () => {
     const hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';

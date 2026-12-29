@@ -13,6 +13,7 @@ final class AppTests: XCTestCase {
 
   func test1ScanPreviewAndDelete() {
     see("Choose what DiskAtlas may see", within: 60)
+    sleep(2)
     shoot("home")
 
     tap("Scan")
@@ -39,17 +40,14 @@ final class AppTests: XCTestCase {
 
   func test2DeleteAPhoto() {
     open("Photos")
+    answer("Allow Full Access")
     let first = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS ' MB' OR label CONTAINS ' KB'")).firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 30), "no photos are listed")
     sleep(2)
     shoot("photos")
     first.tap()
     tap("Delete…")
-    // The question comes from iOS itself.
-    let confirm = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Delete"]
-    XCTAssertTrue(confirm.waitForExistence(timeout: 15), "iOS did not ask")
-    shoot("iOS asks")
-    confirm.tap()
+    answer("Delete")
     see("Moved 1 item to Recently Deleted", within: 20)
     shoot("photo deleted")
   }
@@ -61,9 +59,16 @@ final class AppTests: XCTestCase {
     XCTAssertTrue(open.waitForExistence(timeout: 20), "the folder picker did not open")
     sleep(3)
     shoot("folder picker")
-    let folder = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Projects'")).firstMatch
-    if folder.waitForExistence(timeout: 5) { folder.tap() }
-    shoot("folder chosen")
+    let browse = app.buttons["Browse"].firstMatch
+    if browse.waitForExistence(timeout: 5) { browse.tap() }
+    // The picker may already be inside one of these.
+    for name in ["On My iPhone", "DiskAtlas", "Projects"] {
+      let place = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+      if place.waitForExistence(timeout: 8) { place.tap() }
+      sleep(1)
+      shoot("picker \(name)")
+    }
+    XCTAssertTrue(open.isEnabled, "no folder is chosen")
     open.tap()
     see("Start Scan", within: 20)
     shoot("scan the folder")
@@ -72,6 +77,22 @@ final class AppTests: XCTestCase {
   }
 
   // MARK: Helpers
+
+  /// Answers a question from iOS itself, which may belong to the app or to the system.
+  private func answer(_ button: String) {
+    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for _ in 0..<20 {
+      for owner in [system, app] {
+        let choice = owner.alerts.buttons[button].firstMatch
+        guard choice.exists else { continue }
+        shoot("iOS asks \(button)")
+        choice.tap()
+        return
+      }
+      sleep(1)
+    }
+    XCTFail("iOS did not ask '\(button)'")
+  }
 
   private func element(_ text: String, containing more: String) -> XCUIElement {
     app.webViews.descendants(matching: .any)
