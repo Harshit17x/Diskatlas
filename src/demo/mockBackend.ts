@@ -313,6 +313,8 @@ const commands: Record<string, (args: Args) => unknown> = {
     { id: 't1', name: 'old-setup.apk', originalPath: '/storage/emulated/0/Download/old-setup.apk', sizeBytes: 84 * MB, trashedAt: Date.now() / 1000 - 3600, isDirectory: false, contentPath: '/storage/emulated/0/.DiskAtlasTrash/t1/content/old-setup.apk' },
     { id: 't2', name: 'Trip 2023', originalPath: '/storage/emulated/0/Movies/Trip 2023', sizeBytes: 1.9 * GB, trashedAt: Date.now() / 1000 - 86_400, isDirectory: true, contentPath: '/storage/emulated/0/.DiskAtlasTrash/t2/content/Trip 2023' },
   ],
+  stop_duplicate_search: () => null,
+  open_app_settings: () => null,
   restore_app_trash: () => null,
   delete_app_trash: () => 1,
   get_folder_changes: () => ({ previousScanAt: sessions[1].startedAt, sizeDeltaBytes: sessions[0].totalBytes - sessions[1].totalBytes, folders: folderChanges }),

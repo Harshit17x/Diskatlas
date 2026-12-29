@@ -5,11 +5,13 @@ import type {
   ScanProgress,
   ScanSummary,
 } from '../types/bindings';
+import { dataChanged } from '../utils/refresh';
 import { safeInvoke } from '../utils/tauri';
 
 let pollInterval: ReturnType<typeof setInterval> | null = null;
 let elapsedTimer: ReturnType<typeof setInterval> | null = null;
 let scanStartTime = 0;
+let latestFilesRequest = 0;
 const cancelledSessionIds = new Set<string>();
 
 const stopPolling = () => {
@@ -283,11 +285,13 @@ export const useScanStore = create<ScanState>((set, get) => ({
               import('./visualizationStore').then(({ useVisualizationStore }) => {
                 useVisualizationStore.getState().fetchAnalytics(p.sessionId);
               });
+              dataChanged('scanned');
             } else if (p.status === 'failed') {
               set({
+                activeSessionId: null,
                 isScanning: false,
                 isPaused: false,
-                error: 'Filesystem scan encountered an unexpected failure.',
+                error: 'The scan stopped because of an error. Your last complete scan is still here.',
               });
             } else if (p.status === 'cancelled') {
               cancelledSessionIds.add(p.sessionId);
@@ -303,6 +307,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
       stopElapsedTimer();
       stopPolling();
       set({
+        activeSessionId: null,
         isScanning: false,
         error: res.error.message || 'Failed to start filesystem scan.',
       });
@@ -376,6 +381,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
       get().summary?.sessionId ||
       undefined;
 
+    const request = ++latestFilesRequest;
     set({ isLoadingFiles: true, error: null });
     const res = await safeInvoke<ScanFilePage>('get_scan_files', {
       sessionId: targetSessionId || null,
@@ -385,6 +391,8 @@ export const useScanStore = create<ScanState>((set, get) => ({
       sortBy,
       sortDesc,
     });
+    // The person opened another folder or page meanwhile.
+    if (request !== latestFilesRequest) return;
 
     if (res.ok) {
       set({
@@ -468,6 +476,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
         import('./visualizationStore').then(({ useVisualizationStore }) => {
           useVisualizationStore.getState().fetchAnalytics(summary.sessionId);
         });
+        dataChanged('scanned');
       });
 
       unlistenCancelled = await listen<ScanSummary>('scan://cancelled', (event) => {
@@ -487,6 +496,7 @@ export const useScanStore = create<ScanState>((set, get) => ({
         stopPolling();
         stopElapsedTimer();
         set({
+          activeSessionId: null,
           isScanning: false,
           isPaused: false,
           error: event.payload || 'An unexpected scan error occurred',

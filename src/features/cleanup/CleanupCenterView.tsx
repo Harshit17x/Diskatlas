@@ -21,6 +21,7 @@ import { useCleanupStore } from '../../stores/cleanupStore';
 import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useRefresh } from '../../utils/refresh';
 import { formatBytes, formatTimestamp, countOf } from '../../utils/formatters';
 import { BIN, isMobile } from '../../utils/platform';
 import { AppTrash } from './AppTrash';
@@ -110,20 +111,18 @@ export const CleanupCenterView: React.FC = () => {
     fetchAuditHistory(1);
     fetchForgottenFiles();
     fetchCleanupPlan(selectedSessionId);
-    // The quick sweep knows where computers keep caches and build output.
-    if (!isMobile && !quickSweepReport && !loadingQuickSweep) {
-      runQuickSweep();
-    }
-  }, [
-    fetchSessions,
-    fetchAuditHistory,
-    fetchForgottenFiles,
-    fetchCleanupPlan,
-    selectedSessionId,
-    quickSweepReport,
-    loadingQuickSweep,
-    runQuickSweep,
-  ]);
+  }, [fetchSessions, fetchAuditHistory, fetchForgottenFiles, fetchCleanupPlan, selectedSessionId]);
+
+  // Once, when the page opens. The quick sweep knows where computers keep caches and build output.
+  useEffect(() => {
+    const { quickSweepReport: report, loadingQuickSweep: isLoading } = useCleanupStore.getState();
+    if (!isMobile && !report && !isLoading) void runQuickSweep();
+  }, [runQuickSweep]);
+
+  useRefresh((change) => {
+    void fetchForgottenFiles();
+    if (change === 'scanned') void fetchCleanupPlan(selectedSessionId);
+  });
 
   const handleSessionChange = (sid: string) => {
     const nextSid = sid || null;
@@ -346,7 +345,7 @@ export const CleanupCenterView: React.FC = () => {
       header: 'Method',
       cell: ({ getValue }) => (
         <Badge variant={getValue() === 'recycle_bin' ? 'success' : 'neutral'} size="sm">
-          {getValue() === 'recycle_bin' ? BIN : 'Permanent'}
+          {getValue() === 'recycle_bin' ? BIN : getValue() === 'skipped' ? 'Left alone' : 'Deleted for good'}
         </Badge>
       ),
     },
@@ -358,27 +357,27 @@ export const CleanupCenterView: React.FC = () => {
         if (s === 'success') {
           return (
             <Badge variant="success" size="sm" icon={<CheckCircle2 className="w-3 h-3 text-success" />}>
-              Success
+              Removed
             </Badge>
           );
         }
         if (s === 'blocked_security') {
           return (
             <Badge variant="warning" size="sm" icon={<ShieldAlert className="w-3 h-3 text-warning" />}>
-              Security Blocked
+              Protected
             </Badge>
           );
         }
         if (s === 'permission_denied') {
           return (
             <Badge variant="danger" size="sm" icon={<Lock className="w-3 h-3 text-danger" />}>
-              Permission Denied
+              No permission
             </Badge>
           );
         }
         return (
           <Badge variant="neutral" size="sm">
-            {s.replace('_', ' ')}
+            {s.replace(/_/g, ' ')}
           </Badge>
         );
       },

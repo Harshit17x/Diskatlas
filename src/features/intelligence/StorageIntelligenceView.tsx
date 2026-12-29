@@ -12,6 +12,8 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { StorageConsumer } from '../../types/bindings';
 import { useIntelligenceStore } from '../../stores/intelligenceStore';
 import { useHistoryStore } from '../../stores/historyStore';
+import { useRefresh } from '../../utils/refresh';
+import { LoadError } from '../../components/common/LoadError';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
   ShieldAlert,
@@ -42,6 +44,7 @@ export const StorageIntelligenceView: React.FC = () => {
     fetchRecommendations,
     selectedSessionId,
     setSelectedSessionId,
+    error,
   } = useIntelligenceStore();
 
   const { fetchSessions } = useHistoryStore();
@@ -51,6 +54,7 @@ export const StorageIntelligenceView: React.FC = () => {
     fetchSessions(1, 20);
     fetchProfile();
   }, [fetchSessions, fetchProfile]);
+  useRefresh(() => void fetchProfile());
 
   const handleSessionChange = (sid: string) => {
     setSelectedSessionId(sid || null);
@@ -187,6 +191,8 @@ export const StorageIntelligenceView: React.FC = () => {
             Refresh
           </Button>
       </PageHeader>
+
+      <LoadError error={error} onRetry={() => void fetchProfile()} />
 
       {/* 3. Reclaimable Metrics Overview */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

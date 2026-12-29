@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { safeInvoke } from '../utils/tauri';
 import { resolvePreferredSessionId } from '../utils/session';
+import { dataChanged } from '../utils/refresh';
 import type {
   CleanupPlan,
   CleanupItemCandidate,
@@ -10,6 +11,7 @@ import type {
   CleanupAuditRecord,
   CleanupAuditQuery,
   CleanupAuditResponse,
+  QuickSweepItem,
   QuickSweepReport,
 } from '../types/bindings';
 
@@ -77,6 +79,40 @@ interface CleanupState {
   executePendingDirectCleanup: (confirmationPhrase: string) => Promise<boolean>;
   fetchAuditHistory: (page?: number, status?: string) => Promise<void>;
   resetExecutionResponse: () => void;
+}
+
+/** The report with only these items, and totals that fit them. */
+function summarizeSweep(report: QuickSweepReport, items: QuickSweepItem[]): QuickSweepReport {
+  const bytes = (list: QuickSweepItem[]) => list.reduce((sum, item) => sum + item.sizeBytes, 0);
+  const isSafe = (item: QuickSweepItem) => item.recGroup === 'safe_to_review';
+  return {
+    ...report,
+    items,
+    totalItems: items.length,
+    totalBytes: bytes(items),
+    safeBytes: bytes(items.filter(isSafe)),
+    reviewBytes: bytes(items.filter((item) => !isSafe(item))),
+    categoryTotals: report.categoryTotals
+      .map((group) => {
+        const own = items.filter((item) => item.sweepGroup === group.sweepGroup);
+        return { ...group, itemCount: own.length, totalBytes: bytes(own) };
+      })
+      .filter((group) => group.itemCount > 0),
+  };
+}
+
+/** Takes what is gone out of the quick sweep. */
+function dropFromSweep({ results }: ExecuteCleanupResponse) {
+  const gone = new Set(results.filter((r) => r.status === 'success' || r.status === 'not_found').map((r) => r.path));
+  useCleanupStore.setState(({ quickSweepReport, quickSweepSelectedIds }) => {
+    if (!quickSweepReport) return {};
+    const items = quickSweepReport.items.filter((item) => !gone.has(item.path));
+    const ids = new Set(items.map((item) => item.id));
+    return {
+      quickSweepReport: summarizeSweep(quickSweepReport, items),
+      quickSweepSelectedIds: new Set([...quickSweepSelectedIds].filter((id) => ids.has(id))),
+    };
+  });
 }
 
 export const useCleanupStore = create<CleanupState>((set, get) => ({
@@ -235,7 +271,9 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
   setRiskFilter: (risk) => set({ riskFilter: risk }),
   setSearchQuery: (query) => set({ searchQuery: query }),
   setUseRecycleBin: (val) => set({ useRecycleBin: val }),
-  setConfirmationModalOpen: (open) => set({ confirmationModalOpen: open }),
+  // Every new request starts with the choice that can be undone.
+  setConfirmationModalOpen: (open) =>
+    set(open ? { confirmationModalOpen: true, useRecycleBin: true, error: null } : { confirmationModalOpen: false }),
 
   executeCleanup: async (confirmationPhrase: string) => {
     const { cleanupPlan, selectedIds, useRecycleBin, fetchAuditHistory, fetchCleanupPlan } = get();
@@ -258,9 +296,12 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
         confirmationModalOpen: false,
       });
 
+      dropFromSweep(res.data);
+      dataChanged('deleted');
       await fetchAuditHistory(1);
       await fetchCleanupPlan(cleanupPlan.sessionId);
       import('./driveStore').then(({ useDriveStore }) => {
+        useDriveStore.getState().fetchDrives();
         useDriveStore.getState().fetchDbHealth();
       });
       return true;
@@ -274,7 +315,7 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
   },
 
   executePendingDirectCleanup: async (confirmationPhrase: string) => {
-    const { pendingDirectCleanup, useRecycleBin, fetchAuditHistory, runQuickSweep } = get();
+    const { pendingDirectCleanup, useRecycleBin, fetchAuditHistory } = get();
     if (!pendingDirectCleanup || pendingDirectCleanup.items.length === 0) return false;
 
     set({ executingCleanup: true, error: null });
@@ -305,11 +346,12 @@ export const useCleanupStore = create<CleanupState>((set, get) => ({
         pendingDirectCleanup: null,
       });
 
-      await fetchAuditHistory(1);
-      if (source === 'quick_sweep') {
-        await runQuickSweep();
-      }
+      // Measuring everything again takes a while, and what is left has not changed.
+      dropFromSweep(res.data);
+      dataChanged('deleted');
       onSuccess?.(res.data);
+      await fetchAuditHistory(1);
+      if (get().cleanupPlan) await get().fetchCleanupPlan(get().cleanupPlan?.sessionId);
       import('./driveStore').then(({ useDriveStore }) => {
         useDriveStore.getState().fetchDrives();
         useDriveStore.getState().fetchDbHealth();

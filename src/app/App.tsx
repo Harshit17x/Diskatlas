@@ -28,7 +28,7 @@ import { useBackButton } from '../utils/useBackButton';
 export const App: React.FC = () => {
   const { activeTab, setActiveTab } = useUIStore();
   const { fetchDrives, fetchSystemInfo, fetchDbHealth } = useDriveStore();
-  const { setupEventListeners } = useScanStore();
+  const setupEventListeners = useScanStore((state) => state.setupEventListeners);
 
   useBackButton();
 

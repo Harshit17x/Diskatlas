@@ -14,6 +14,8 @@ import type {
 } from '../../types/bindings';
 import { useDeveloperStore } from '../../stores/developerStore';
 import { useHistoryStore } from '../../stores/historyStore';
+import { useRefresh } from '../../utils/refresh';
+import { LoadError } from '../../components/common/LoadError';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
   Code2,
@@ -39,6 +41,7 @@ export const DeveloperStorageView: React.FC = () => {
     fetchDeveloperStorage,
     setFilterEcosystem,
     setSelectedProject,
+    error,
   } = useDeveloperStore();
 
   const { fetchSessions } = useHistoryStore();
@@ -47,6 +50,7 @@ export const DeveloperStorageView: React.FC = () => {
     fetchSessions(1, 20);
     fetchDeveloperStorage();
   }, [fetchSessions, fetchDeveloperStorage]);
+  useRefresh((change) => void fetchDeveloperStorage(change === 'deleted' ? profile?.sessionId : undefined));
 
   const handleSelectSession = (sid: string) => {
     fetchDeveloperStorage(sid);
@@ -221,6 +225,8 @@ export const DeveloperStorageView: React.FC = () => {
             Refresh
           </Button>
       </PageHeader>
+
+      <LoadError error={error} onRetry={() => void fetchDeveloperStorage()} />
 
       {/* 2. Top Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

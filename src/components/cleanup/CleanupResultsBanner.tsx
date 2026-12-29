@@ -4,6 +4,15 @@ import { formatBytes, countOf } from '../../utils/formatters';
 import { BIN } from '../../utils/platform';
 import { CheckCircle2, AlertTriangle, X, ShieldAlert } from 'lucide-react';
 
+const STATUS: Record<string, string> = {
+  success: 'removed',
+  blocked_security: 'protected',
+  permission_denied: 'no permission',
+  in_use: 'in use',
+  not_found: 'already gone',
+  last_copy: 'last copy, kept',
+};
+
 export const CleanupResultsBanner: React.FC = () => {
   const { executionResponse, resetExecutionResponse } = useCleanupStore();
 
@@ -55,10 +64,10 @@ export const CleanupResultsBanner: React.FC = () => {
         <div className="p-2.5 bg-warning/10 border border-warning/20 rounded text-xs space-y-1">
           <div className="flex items-center gap-1.5 font-semibold text-warning">
             <ShieldAlert className="w-4 h-4" />
-            <span>Safeguards Blocked {blockedItems.length} Operating System Items</span>
+            <span>{countOf(blockedItems.length, 'protected item')} left alone</span>
           </div>
           <p className="text-secondary text-2xs">
-            These belong to the system, so they were left alone.
+            They belong to the system or hold data DiskAtlas never deletes.
           </p>
         </div>
       )}
@@ -66,7 +75,7 @@ export const CleanupResultsBanner: React.FC = () => {
       {/* Item results scroll list */}
       <div className="max-h-32 overflow-y-auto border border-border rounded divide-y divide-border bg-elevated text-xs">
         {results.map((r, i) => (
-          <div key={i} className="p-2 flex items-center justify-between gap-2">
+          <div key={i} title={r.errorMessage ?? undefined} className="p-2 flex items-center justify-between gap-2">
             <div className="truncate">
               <span className="tabular-nums text-primary text-2xs block truncate">{r.name}</span>
               <span className="tabular-nums text-secondary text-3xs block truncate" title={r.path}>
@@ -84,7 +93,7 @@ export const CleanupResultsBanner: React.FC = () => {
                     : 'bg-danger/20 text-danger'
                 }`}
               >
-                {r.status.replace('_', ' ')}
+                {STATUS[r.status] ?? 'failed'}
               </span>
             </div>
           </div>

@@ -53,6 +53,9 @@ function buildBreadcrumbs(activePath: string, rootAnchor: string | null): string
   return crumbs;
 }
 
+let latestTreeRequest = 0;
+let latestAnalyticsRequest = 0;
+
 interface VisualizationState {
   // Tree state for Treemap & Sunburst
   tree: HierarchicalNode | null;
@@ -106,6 +109,7 @@ export const useVisualizationStore = create<VisualizationState>((set, get) => ({
   fetchTree: async (sessionId, rootPath, maxDepthOverride) => {
     const sid = resolvePreferredSessionId(sessionId);
     const depth = maxDepthOverride || get().maxDepth;
+    const request = ++latestTreeRequest;
     set({ isLoadingTree: true, error: null });
 
     const query: HierarchicalQuery = {
@@ -115,6 +119,8 @@ export const useVisualizationStore = create<VisualizationState>((set, get) => ({
     };
 
     const res = await safeInvoke<HierarchicalNode>('get_hierarchical_tree', { query });
+    // The person opened another folder meanwhile.
+    if (request !== latestTreeRequest) return;
 
     if (res.ok) {
       const activePath = res.data.path;
@@ -161,10 +167,12 @@ export const useVisualizationStore = create<VisualizationState>((set, get) => ({
   fetchAnalytics: async (sessionId) => {
     const sid = resolvePreferredSessionId(sessionId);
 
+    const request = ++latestAnalyticsRequest;
     set({ isLoadingAnalytics: true, error: null });
     const res = await safeInvoke<StorageAnalyticsData>('get_storage_analytics', {
       sessionId: sid || null,
     });
+    if (request !== latestAnalyticsRequest) return;
 
     if (res.ok) {
       set({ analyticsData: res.data, isLoadingAnalytics: false });

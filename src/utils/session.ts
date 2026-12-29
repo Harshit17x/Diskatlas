@@ -1,7 +1,4 @@
 import { useScanStore } from '../stores/scanStore';
-import { useHistoryStore } from '../stores/historyStore';
-
-const USABLE_STATUSES = new Set(['completed', 'completedWithErrors']);
 
 /**
  * Resolves the best frontend session ID override if one is already active or loaded.
@@ -24,17 +21,6 @@ export function resolvePreferredSessionId(explicitSessionId?: string | null): st
   }
   if (scanState.summary?.sessionId) {
     return scanState.summary.sessionId;
-  }
-
-  const sessions = useHistoryStore.getState().sessionsPage?.items;
-  if (sessions && sessions.length > 0) {
-    const usable =
-      sessions.find((s) => USABLE_STATUSES.has(s.status) && s.totalFiles > 0) ??
-      sessions.find((s) => USABLE_STATUSES.has(s.status)) ??
-      sessions.find((s) => s.totalFiles > 0);
-    if (usable) {
-      return usable.id;
-    }
   }
 
   return undefined;

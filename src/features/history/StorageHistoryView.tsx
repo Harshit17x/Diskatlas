@@ -12,6 +12,8 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { ScanSessionRecord, ScanStatus } from '../../types/bindings';
 import { useHistoryStore } from '../../stores/historyStore';
 import { driveName, useDriveStore } from '../../stores/driveStore';
+import { useRefresh } from '../../utils/refresh';
+import { LoadError } from '../../components/common/LoadError';
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import {
   Camera,
@@ -57,6 +59,7 @@ export const StorageHistoryView: React.FC = () => {
     comparisonResult,
     clearComparison,
     isComparing,
+    error,
   } = useHistoryStore();
 
   const { drives } = useDriveStore();
@@ -71,6 +74,10 @@ export const StorageHistoryView: React.FC = () => {
     fetchSessions(1, 20);
     fetchSnapshots();
   }, [fetchSessions, fetchSnapshots]);
+  useRefresh(() => {
+    void fetchSessions(currentPage, pageSize);
+    void fetchSnapshots();
+  });
 
   useEffect(() => {
     if (drives.length > 0 && !snapshotDriveId) {
@@ -263,6 +270,8 @@ export const StorageHistoryView: React.FC = () => {
             title="Refresh"
           />
       </PageHeader>
+
+      <LoadError error={error} onRetry={() => void fetchSessions(currentPage, pageSize)} />
 
       {/* 2. Overview Stat Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

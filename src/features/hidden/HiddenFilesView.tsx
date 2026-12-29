@@ -11,6 +11,8 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { HiddenItem } from '../../types/bindings';
 import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
+import { useRefresh } from '../../utils/refresh';
+import { LoadError } from '../../components/common/LoadError';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
   EyeOff,
@@ -44,6 +46,7 @@ export const HiddenFilesView: React.FC = () => {
     fetchSessions(1, 20);
     fetchHiddenFiles();
   }, [fetchSessions, fetchHiddenFiles]);
+  useRefresh(() => void fetchHiddenFiles());
 
   useEffect(() => {
     if (isFirstSearchRender.current) {
@@ -189,6 +192,8 @@ export const HiddenFilesView: React.FC = () => {
             Refresh
           </Button>
       </PageHeader>
+
+      <LoadError error={error} onRetry={() => void fetchHiddenFiles()} />
 
       {/* 3. Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

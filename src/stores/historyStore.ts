@@ -5,7 +5,9 @@ import type {
   SessionDetails,
   StorageSnapshotRecord,
 } from '../types/bindings';
+import { dataChanged } from '../utils/refresh';
 import { safeInvoke } from '../utils/tauri';
+import { useScanStore } from './scanStore';
 
 interface HistoryState {
   sessionsPage: ScanSessionPage | null;
@@ -93,6 +95,11 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   deleteSession: async (sessionId: string) => {
     const res = await safeInvoke('delete_scan_session', { sessionId });
     if (res.ok) {
+      const { activeSessionId, summary } = useScanStore.getState();
+      if (activeSessionId === sessionId || summary?.sessionId === sessionId) {
+        useScanStore.setState({ activeSessionId: null, summary: null });
+      }
+      dataChanged('scanned');
       get().fetchSessions(get().currentPage, get().pageSize);
       get().fetchSnapshots(get().filterDriveId || undefined);
       import('./driveStore').then(({ useDriveStore }) => {

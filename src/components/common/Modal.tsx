@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export interface ModalProps {
@@ -21,6 +21,7 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidth = 'md',
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -32,7 +33,27 @@ export const Modal: React.FC<ModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // The keyboard starts inside the dialog and goes back to where it was afterwards.
+  useEffect(() => {
+    if (!isOpen) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!modalRef.current?.contains(before)) modalRef.current?.focus();
+    return () => before?.focus?.();
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const keepTabInside = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab' || !modalRef.current) return;
+    const fields = [...modalRef.current.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], audio, video')].filter(
+      (field) => !field.hasAttribute('disabled') && field.offsetParent !== null
+    );
+    const [first, last] = [fields[0], fields[fields.length - 1]];
+    const isAtEdge = document.activeElement === (e.shiftKey ? first : last) || document.activeElement === modalRef.current;
+    if (!first || !isAtEdge) return;
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  };
 
   const maxWidthStyles = {
     sm: 'max-w-sm',
@@ -47,12 +68,15 @@ export const Modal: React.FC<ModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        className={`w-full ${maxWidthStyles[maxWidth]} bg-panel border border-border rounded-t-xl md:rounded-xl shadow-float flex flex-col overflow-hidden text-primary anim-pop`}
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={keepTabInside}
+        className={`w-full ${maxWidthStyles[maxWidth]} bg-panel border border-border outline-none rounded-t-xl md:rounded-xl shadow-float flex flex-col overflow-hidden text-primary anim-pop`}
       >
         {/* Header */}
         <div className="px-5 md:px-6 pt-5 pb-3 flex items-start justify-between">
           <div>
-            <h2 className="text-base font-semibold tracking-tight text-primary">{title}</h2>
+            <h2 id={titleId} className="text-base font-semibold tracking-tight text-primary">{title}</h2>
             {description && (
               <p className="text-xs text-secondary mt-0.5">{description}</p>
             )}
@@ -60,7 +84,8 @@ export const Modal: React.FC<ModalProps> = ({
           <button
             onClick={onClose}
             className="-mr-2 -mt-1 p-2 md:m-0 md:p-1 rounded text-secondary hover:text-primary hover:bg-elevated transition-colors"
-            title="Close dialog"
+            title="Close"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>

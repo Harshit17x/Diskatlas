@@ -14,6 +14,7 @@ import { CATEGORY_GROUPS, categoryGroup, categoryLabel } from '../../utils/categ
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import { openInExplorer } from '../../utils/paths';
 import { isMobile } from '../../utils/platform';
+import { useRefresh } from '../../utils/refresh';
 import { DriveList } from '../drives/DriveList';
 import { ChangesCard } from './ChangesCard';
 import { RankedList } from './RankedList';
@@ -24,7 +25,8 @@ import { TrendChart } from './TrendChart';
 export const DashboardView: React.FC = () => {
   const { drives, selectedDriveId } = useDriveStore();
   const { setActiveTab, setRequestedCleanupTab } = useUIStore();
-  const { isScanning, openScanModal } = useScanStore();
+  const isScanning = useScanStore((state) => state.isScanning);
+  const openScanModal = useScanStore((state) => state.openScanModal);
   const { analyticsData, fetchAnalytics, isLoadingAnalytics } = useVisualizationStore();
   const { activeProfile, fetchAnalysis, selectCategory } = useAnalysisStore();
   const { profile, fetchProfile } = useIntelligenceStore();
@@ -36,12 +38,26 @@ export const DashboardView: React.FC = () => {
     fetchAnalytics();
     fetchProfile();
   }, [fetchAnalytics, fetchProfile]);
+  useRefresh((change) => {
+    // A finished scan loads the dashboard itself.
+    if (change === 'deleted') void fetchAnalytics(analyticsData?.sessionId);
+    void fetchProfile();
+  });
 
   const drive = drives.find((d) => d.id === selectedDriveId) ?? drives[0];
   const capacity = drive?.totalBytes ?? 0;
   const used = drive?.usedBytes ?? 0;
   const free = drive?.availableBytes ?? 0;
-  const hasScan = Boolean(analyticsData?.categoryDistribution?.length);
+  const lastScan = analyticsData?.historyTrends.find((s) => s.sessionId === analyticsData.sessionId);
+  // The latest scan may be of another drive. Its files say nothing about this one.
+  const isOtherDrive = Boolean(drive && lastScan && lastScan.driveId !== drive.id && drives.some((d) => d.id === lastScan.driveId));
+  const ownScanId = isOtherDrive
+    ? analyticsData?.historyTrends.filter((s) => s.driveId === drive?.id).at(-1)?.sessionId
+    : undefined;
+  useEffect(() => {
+    if (ownScanId) void fetchAnalytics(ownScanId);
+  }, [ownScanId, fetchAnalytics]);
+  const hasScan = !isOtherDrive && Boolean(analyticsData?.categoryDistribution?.length);
 
   const segments = useMemo<RingSegment[]>(() => {
     if (!hasScan) {
@@ -77,13 +93,12 @@ export const DashboardView: React.FC = () => {
     setOpenGroupId(id === openGroupId ? null : id);
   };
 
-  const lastScan = analyticsData?.historyTrends.find((s) => s.sessionId === analyticsData.sessionId);
   const trend = useMemo(() => {
     const all = analyticsData?.historyTrends ?? [];
-    const latest = all[all.length - 1];
+    const latest = all.filter((s) => !drive || s.driveId === drive.id).at(-1) ?? all.at(-1);
     // Only scans of the same place can be compared.
     return latest ? all.filter((s) => s.rootPath === latest.rootPath && s.driveId === latest.driveId) : [];
-  }, [analyticsData]);
+  }, [analyticsData, drive]);
 
   const startScan = () => openScanModal(drive?.mountPoint ?? '/', drive?.id ?? 'DRIVE_PRIMARY');
   const openCleanup = () => {

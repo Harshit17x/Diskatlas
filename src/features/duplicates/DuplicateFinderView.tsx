@@ -8,6 +8,7 @@ import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
+import { useRefresh } from '../../utils/refresh';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
   Copy,
@@ -28,6 +29,8 @@ export const DuplicateFinderView: React.FC = () => {
     duplicateQuery,
     setDuplicateQuery,
     searchDuplicates,
+    stopDuplicateSearch,
+    checkDuplicates,
     selectedSessionId,
     setSelectedSessionId,
     error,
@@ -40,6 +43,7 @@ export const DuplicateFinderView: React.FC = () => {
     fetchSessions(1, 20);
     searchDuplicates();
   }, [fetchSessions, searchDuplicates]);
+  useRefresh(() => void checkDuplicates());
 
   const toggleExpand = (hash: string) => {
     setExpandedHashes((prev) => ({
@@ -76,7 +80,7 @@ export const DuplicateFinderView: React.FC = () => {
             onClick={() => searchDuplicates()}
             disabled={duplicatesLoading}
           >
-            {duplicatesLoading ? 'Analyzing...' : 'Find duplicates'}
+            {duplicatesLoading ? 'Comparing…' : 'Find duplicates'}
           </Button>
       </PageHeader>
 
@@ -118,7 +122,7 @@ export const DuplicateFinderView: React.FC = () => {
       {/* 4. Filter Toolbar */}
       <Card padding="md" className="space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-muted font-medium">At least</span>
             {[
               { label: '≥ 1 MB', bytes: 1048576 },
@@ -129,7 +133,7 @@ export const DuplicateFinderView: React.FC = () => {
               <button
                 key={p.label}
                 onClick={() => handleMinSizePreset(p.bytes)}
-                className={`px-2 py-0.5 rounded text-2xs tabular-nums transition-colors ${
+                className={`whitespace-nowrap px-2 py-0.5 rounded text-2xs tabular-nums transition-colors ${
                   duplicateQuery.minSizeBytes === p.bytes
                     ? 'bg-accent text-on-accent font-semibold'
                     : 'bg-elevated text-secondary hover:text-primary hover:bg-elevated/80'
@@ -171,13 +175,16 @@ export const DuplicateFinderView: React.FC = () => {
           </span>
         </div>
 
-        {duplicatesLoading ? (
+        {duplicatesLoading && !duplicateResult?.groups.length ? (
           <Card padding="lg" className="text-center py-12 space-y-2">
             <RotateCw className="w-6 h-6 text-accent animate-spin mx-auto" />
             <h3 className="text-sm font-semibold text-primary">Comparing files</h3>
             <p className="text-xs text-muted max-w-sm mx-auto">
-              Large files take longer.
+              Large files take longer. What was compared once is quick the next time.
             </p>
+            <Button size="sm" variant="outline" onClick={stopDuplicateSearch}>
+              Stop and show what was found
+            </Button>
             <PermissionHint />
           </Card>
         ) : error ? (
@@ -262,16 +269,16 @@ export const DuplicateFinderView: React.FC = () => {
                     <div className="border-t border-border bg-canvas/40 p-3 space-y-2">
                       <div className="text-2xs font-semibold text-secondary px-1 flex items-center justify-between">
                         <span>Where the copies are</span>
-                        <span className="text-3xs text-muted italic">Nothing is deleted from here</span>
+                        <span className="text-3xs text-muted italic">Open a preview to delete a copy</span>
                       </div>
 
                       <div className="space-y-1.5">
                         {group.files.map((file, idx) => (
                           <div
                             key={file.id || idx}
-                            className="p-2 rounded bg-elevated/40 border border-border/60 flex items-center justify-between gap-3 text-xs"
+                            className="p-2 rounded bg-elevated/40 border border-border/60 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
                           >
-                            <div className="flex items-center gap-2 overflow-hidden">
+                            <div className="flex min-w-0 max-w-full items-center gap-2">
                               <span className="text-3xs tabular-nums text-muted w-5 shrink-0">#{idx + 1}</span>
                               <span className="tabular-nums text-primary text-2xs truncate" title={file.path}>
                                 {file.path}

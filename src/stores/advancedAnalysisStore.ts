@@ -38,6 +38,10 @@ interface AdvancedAnalysisState {
   duplicateQuery: DuplicateSearchQuery;
   setDuplicateQuery: (query: Partial<DuplicateSearchQuery>) => void;
   searchDuplicates: (sessionId?: string) => Promise<void>;
+  /** Ends the search. It then shows what it has found so far. */
+  stopDuplicateSearch: () => void;
+  /** Takes deleted files out of the groups without comparing everything again. */
+  checkDuplicates: () => Promise<void>;
 
   // 4. Forgotten Files
   forgottenFiles: ForgottenFilesResponse | null;
@@ -133,6 +137,11 @@ export const useAdvancedAnalysisStore = create<AdvancedAnalysisState>((set, get)
     } else {
       set({ error: res.error.message, duplicatesLoading: false });
     }
+  },
+  stopDuplicateSearch: () => void safeInvoke('stop_duplicate_search'),
+  checkDuplicates: async () => {
+    // Comparing again is quick here: the contents of every file are remembered.
+    if (get().duplicateResult && !get().duplicatesLoading) await get().searchDuplicates();
   },
 
   // 4. Forgotten Files

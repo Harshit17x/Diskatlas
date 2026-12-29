@@ -14,6 +14,8 @@ import type { ScanFileItem, LargeFileItem, UnknownStorageItem } from '../../type
 import { useAnalysisStore } from '../../stores/analysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
 import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
+import { useRefresh } from '../../utils/refresh';
+import { LoadError } from '../../components/common/LoadError';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import {
   Film,
@@ -64,6 +66,7 @@ export const StorageAnalysisView: React.FC = () => {
     fetchOverrides,
     addOverride,
     deleteOverride,
+    error: loadError,
   } = useAnalysisStore();
 
   const { fetchSessions } = useHistoryStore();
@@ -77,6 +80,7 @@ export const StorageAnalysisView: React.FC = () => {
     unknownStorage,
     unknownStorageLoading,
     fetchUnknownStorage,
+    error: listError,
   } = useAdvancedAnalysisStore();
 
   useEffect(() => {
@@ -92,6 +96,14 @@ export const StorageAnalysisView: React.FC = () => {
       fetchUnknownStorage(activeProfile?.sessionId);
     }
   }, [activeTab, activeProfile?.sessionId, fetchLargeFiles, fetchUnknownStorage]);
+
+  const reload = (sessionId?: string) => {
+    void fetchAnalysis(sessionId);
+    if (activeTab === 'large_files') void fetchLargeFiles(sessionId);
+    if (activeTab === 'unknown') void fetchUnknownStorage(sessionId);
+    if (selectedCategory) void fetchCategoryFiles(sessionId, selectedCategory);
+  };
+  useRefresh((change) => reload(change === 'deleted' ? activeProfile?.sessionId : undefined));
 
   const handleSelectSession = (sid: string) => {
     selectCategory(null);
@@ -386,6 +398,8 @@ export const StorageAnalysisView: React.FC = () => {
             Add rule
           </Button>
       </PageHeader>
+
+      <LoadError error={loadError ?? listError} onRetry={() => reload(activeProfile?.sessionId)} />
 
       {/* 3. Top Metrics Banner */}
       {activeProfile && (

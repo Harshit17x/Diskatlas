@@ -23,7 +23,8 @@ import {
 export const SettingsView: React.FC = () => {
   const [activeTab, setActiveTab] = useState('general');
   const { dbHealth, systemInfo, fetchDbHealth } = useDriveStore();
-  const { exclusions, setExclusions } = useScanStore();
+  const exclusions = useScanStore((state) => state.exclusions);
+  const setExclusions = useScanStore((state) => state.setExclusions);
 
   const [newExclusion, setNewExclusion] = useState('');
   const [dbBusy, setDbBusy] = useState(false);

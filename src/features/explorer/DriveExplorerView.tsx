@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExportMenu } from '../../components/common/ExportMenu';
 import { useDriveStore } from '../../stores/driveStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useScanStore } from '../../stores/scanStore';
 import { useVisualizationStore } from '../../stores/visualizationStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -13,6 +14,7 @@ import { DataTable } from '../../components/common/DataTable';
 import { TreemapChart } from '../../components/visualizations/TreemapChart';
 import { SunburstChart } from '../../components/visualizations/SunburstChart';
 import { StorageAnalyticsDashboard } from '../../components/visualizations/StorageAnalyticsDashboard';
+import { useRefresh } from '../../utils/refresh';
 import { formatBytes, formatNumber } from '../../utils/formatters';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { ScanFileItem } from '../../types/bindings';
@@ -49,7 +51,21 @@ export const DriveExplorerView: React.FC = () => {
     fetchScanFiles,
     activeSessionId,
     summary,
-  } = useScanStore();
+  } = useScanStore(
+    useShallow((state) => ({
+      openScanModal: state.openScanModal,
+      filePage: state.filePage,
+      currentPage: state.currentPage,
+      pageSize: state.pageSize,
+      sortBy: state.sortBy,
+      sortDesc: state.sortDesc,
+      isLoadingFiles: state.isLoadingFiles,
+      fetchScanFiles: state.fetchScanFiles,
+      // A running scan is incomplete, so the last complete one stays on screen.
+      activeSessionId: state.isScanning ? null : state.activeSessionId,
+      summary: state.summary,
+    })),
+  );
 
   const {
     tree,
@@ -111,6 +127,15 @@ export const DriveExplorerView: React.FC = () => {
     const targetSid = currentSessionId || activeSessionId || undefined;
     fetchScanFiles(targetSid, 1, pageSize, effectiveParentPath, sortBy, sortDesc);
   }, [currentSessionId, effectiveParentPath, activeSessionId, pageSize, sortBy, sortDesc, fetchScanFiles]);
+
+  useRefresh(async (change) => {
+    // A finished scan already opens here, because it becomes the active one.
+    if (change !== 'deleted') return;
+    await drillDown(currentRootPath ?? '');
+    // The open folder itself was deleted.
+    if (useVisualizationStore.getState().error) await resetDrilldown();
+    void fetchScanFiles(currentSessionId || undefined, currentPage, pageSize, effectiveParentPath, sortBy, sortDesc);
+  });
 
   const getFileCategoryIcon = (ext: string | null) => {
     if (!ext) return <File className="w-3.5 h-3.5 text-secondary flex-shrink-0" />;
