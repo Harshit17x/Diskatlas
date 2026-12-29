@@ -3,6 +3,7 @@
  * `npm run dev`. Every path and number here is made up. Development only: production builds
  * leave this file out.
  */
+import { isIOS, isWindows } from '../utils/platform';
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type {
@@ -317,7 +318,8 @@ const commands: Record<string, (args: Args) => unknown> = {
       .map((n) => ({ path: n.path, name: n.name, isDirectory: n.isDirectory, sizeBytes: n.value, category: n.category ?? null }));
   },
   export_scan: ({ format }) => ({ path: `${HOME}/Downloads/DiskAtlas 2026-12-24.${format}`, folders: all.length - fileItems.length, files: fileItems.length }),
-  get_disk_access: () => 'limited',
+  // Only macOS and Android have such a setting.
+  get_disk_access: () => (isIOS || isWindows ? 'unknown' : 'limited'),
   preview_file: ({ path }) => preview(path as string),
   open_file: () => null,
   execute_direct_cleanup: ({ request }) => {
