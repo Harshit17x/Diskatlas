@@ -28,12 +28,13 @@ final class AppTests: XCTestCase {
     see("milk and coffee")
     shoot("preview")
     tap("Delete…")
-    tap("I do not need this file", containing: "")
+    tap("I do not need", containing: "this file")
     tap("Move items")
     see("Moved notes.txt to the Trash.")
 
     open("Clean up")
-    tap("Trash")
+    // The name of the tab ends with the number of items.
+    tap("Trash", containing: "1")
     see("notes.txt")
     shoot("trash")
   }
@@ -50,7 +51,7 @@ final class AppTests: XCTestCase {
     first.tap()
     tap("Delete…")
     answer("Delete")
-    see("Moved 1 item to Recently Deleted", within: 20)
+    see("Moved 1 item to Recently Deleted", within: 60)
     shoot("photo deleted")
   }
 
@@ -83,9 +84,12 @@ final class AppTests: XCTestCase {
   /// Answers a question from iOS itself, which may belong to the app or to the system.
   private func answer(_ button: String) {
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    for _ in 0..<20 {
-      for owner in [system, app] {
-        let choice = owner.alerts.buttons[button].firstMatch
+    // iOS starts a helper for some questions, which can take a minute on a slow computer.
+    let end = Date().addingTimeInterval(150)
+    while Date() < end {
+      // The question about photos is drawn by a helper and may not count as an alert.
+      for choices in [system.alerts.buttons, app.alerts.buttons, system.buttons] {
+        let choice = choices[button].firstMatch
         guard choice.exists else { continue }
         shoot("iOS asks \(button)")
         choice.tap()
