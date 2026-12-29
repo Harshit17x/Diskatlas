@@ -10,7 +10,8 @@ rm -rf out && mkdir -p out/screenshots
 
 phone=$(xcrun simctl create 'DiskAtlas test' 'iPhone 17')
 trap 'xcrun simctl delete "$phone"' EXIT
-xcrun simctl bootstatus "$phone" -b
+xcrun simctl bootstatus "$phone" -b > /dev/null
+PS4='+ $(date +%T) '; set -x
 xcrun simctl install "$phone" "$app"
 xcrun simctl privacy "$phone" grant photos "$bundle"
 xcrun simctl addmedia "$phone" ../../docs/screenshots/*.png
@@ -18,7 +19,7 @@ xcrun simctl addmedia "$phone" ../../docs/screenshots/*.png
 files="$(xcrun simctl get_app_container "$phone" "$bundle" data)/Documents"
 mkdir -p "$files/Projects/shop"
 mkfile -n 40m "$files/trip.mp4"
-yes 'milk and coffee' | head -c 2000000 > "$files/notes.txt"
+node -e 'process.stdout.write("milk and coffee\n".repeat(125000))' > "$files/notes.txt"
 head -c 3000000 /dev/zero > "$files/Projects/shop/plan.bin"
 
 xcodegen generate --quiet
