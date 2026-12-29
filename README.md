@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#download">Download for Mac and Android</a> ·
+  <a href="#download">Download for Mac, Windows, Android and iPhone</a> ·
   <a href="LICENSE">MIT licence</a> ·
   <a href="#build-it">Build it</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -22,7 +22,14 @@
 
 ## Download
 
-**[Download the latest version](https://github.com/Harshit17x/Diskatlas/releases/latest)**: the `.dmg` for Macs (Apple Silicon, macOS 11 or newer) or the `.apk` for phones (Android 11 or newer).
+**[Download the latest version](https://github.com/Harshit17x/Diskatlas/releases/latest)** and choose the file for your system:
+
+| System | File |
+| :--- | :--- |
+| Mac with Apple Silicon, macOS 11 or newer | `.dmg` |
+| Windows 10 (version 1809 or newer) or 11, 64-bit | `-setup.exe` |
+| Android 11 or newer | `.apk` |
+| iPhone or iPad, iOS 15 or newer | `.ipa`, which [you have to sign yourself](#on-an-iphone-or-ipad) |
 
 ### On a Mac
 
@@ -32,6 +39,13 @@ The app is **not signed by Apple yet**, so macOS blocks it the first time:
 2. Open DiskAtlas, then close the warning.
 3. Go to System Settings → Privacy & Security, scroll down and choose **Open Anyway**.
 
+### On Windows
+
+The installer is **not signed yet**, so SmartScreen shows "Windows protected your PC":
+
+1. Open the `-setup.exe` file.
+2. Choose **More info**, then **Run anyway**. It does not ask for an administrator.
+
 ### On Android
 
 The app is not in the Play Store, so Android asks before installing it:
@@ -39,6 +53,15 @@ The app is not in the Play Store, so Android asks before installing it:
 1. Download the `.apk` on your phone and open it.
 2. Allow your browser or file manager to install apps when Android asks. Play Protect may warn you about an app it does not know.
 3. Open DiskAtlas and turn on **All files access**, which it needs to measure your files.
+
+### On an iPhone or iPad
+
+Apple only lets apps from the App Store, or apps signed for your own device, be installed. DiskAtlas is not in the App Store, so the `.ipa` file **does not install by just opening it**. You can:
+
+- [build it with Xcode](#build-the-iphone-app) on a Mac and your own Apple ID, or
+- sign and install the `.ipa` with a sideloading tool and your own Apple ID.
+
+With a free Apple ID it stops opening after 7 days, and you have to install it again.
 
 Prefer not to? [Build it yourself](#build-it) from the source.
 
@@ -100,8 +123,8 @@ More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 | :--- | :--- |
 | macOS | Used and tested on a real Mac. Ready to download. |
 | Android | Tested on an emulator. Ready to download. |
-| Windows | Every push installs and uses it on a Windows computer at GitHub. Build it from source for now. |
-| iPhone and iPad | Every push uses it in the iPhone simulator. Build it from source for now. |
+| Windows | Every push installs and uses it on a Windows computer at GitHub. Ready to download, not signed. |
+| iPhone and iPad | Every push uses it in the iPhone simulator. Nobody has tried it on a real one yet. You have to sign it yourself. |
 | Linux | The code is there, but nobody tests it. |
 
 macOS hides some folders from every app. The dashboard tells you when that happens and opens the right page: System Settings → Privacy & Security → Full Disk Access.

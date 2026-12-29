@@ -22,6 +22,11 @@ head -c 40000000 /dev/zero > "$files/trip.mp4"
 node -e 'process.stdout.write("milk and coffee\n".repeat(125000))' > "$files/notes.txt"
 head -c 3000000 /dev/zero > "$files/Projects/shop/plan.bin"
 
+# The first start on a new simulator can take longer than the test waits.
+xcrun simctl launch "$phone" "$bundle"
+sleep 20
+xcrun simctl terminate "$phone" "$bundle"
+
 xcodegen generate --quiet
 set +e
 xcodebuild test -project AppTests.xcodeproj -scheme AppTests -destination "id=$phone" \

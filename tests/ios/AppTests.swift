@@ -41,7 +41,9 @@ final class AppTests: XCTestCase {
   func test2DeleteAPhoto() {
     open("Photos")
     answer("Allow Full Access")
-    let first = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS ' MB' OR label CONTAINS ' KB'")).firstMatch
+    // A name and a size, such as "IMG_0001.HEIC, 2.8 MB". iOS counts these as switches, not buttons.
+    let first = app.webViews.descendants(matching: .any)
+      .matching(NSPredicate(format: "label MATCHES %@", ".+, [0-9.]+ [KM]B")).firstMatch
     XCTAssertTrue(first.waitForExistence(timeout: 30), "no photos are listed")
     sleep(2)
     shoot("photos")
