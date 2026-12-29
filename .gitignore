@@ -32,3 +32,6 @@ Thumbs.db
 *.jks
 *.keystore
 *.p12
+
+# Made by tests/windows-test-build.mjs
+windows-test.conf.json

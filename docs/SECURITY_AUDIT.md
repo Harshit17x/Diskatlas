@@ -54,8 +54,10 @@ Any command targeting these paths is rejected with `AppError::SecurityViolation`
 ### Defense 2: Time-of-Check to Time-of-Use (TOCTOU) Re-validation
 Paths are validated twice: once when generating the candidate plan, and again immediately before invoking deletion. If a target path no longer exists or its metadata changed to match a critical system component, execution halts immediately.
 
-### Defense 3: Reversible Default (Windows Recycle Bin)
-All deletions default to using the operating system's native Recycle Bin via `trash::delete()`. This ensures that even in the event of user error, files can be restored without data loss.
+### Defense 3: Reversible Default
+Deletions go to the Trash or Recycle Bin of the computer by default. Phones have no shared one, so DiskAtlas keeps its own there, and items can be put back until it is emptied. On an iPhone, photos are deleted by iOS itself, which asks first and keeps them in Recently Deleted for up to 30 days.
+
+A place without a Recycle Bin, such as a USB stick on Windows, is the exception: nothing is removed there unless you choose permanent deletion.
 
 ### Defense 4: Explicit Confirmation Phrase
 Automated or one-click accidental deletions are impossible. The frontend dialog and backend API require the exact confirmation string `CONFIRM_CLEANUP`.

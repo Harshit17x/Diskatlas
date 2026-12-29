@@ -78,6 +78,8 @@ Prefer not to? [Build it yourself](#build-it) from the source.
 - See which folders grew or shrank since the scan before.
 - Show any item in Finder or copy its path.
 - Save a scan as CSV or JSON.
+- Quick sweep finds caches, build output, AI models and old iPhone backups in a few seconds.
+- See how much the Trash still holds, and open it to empty it.
 - Preview a photo, video, PDF, sound, text file or folder, and move a file to the Trash from there.
 - Find duplicate files, hidden files, leftovers from apps you removed, and files you have not opened in a while.
 
@@ -94,7 +96,13 @@ More detail is in the [security notes](docs/SECURITY_AUDIT.md).
 
 ## Status
 
-macOS comes first, and it is where the app is tested. There is code for Windows and Linux, but expect rough edges there. The ready-made downloads are for Apple Silicon Macs and Android phones; on anything else, build it from source.
+| System | State |
+| :--- | :--- |
+| macOS | Used and tested on a real Mac. Ready to download. |
+| Android | Tested on an emulator. Ready to download. |
+| Windows | Every push installs and uses it on a Windows computer at GitHub. Build it from source for now. |
+| iPhone and iPad | Every push uses it in the iPhone simulator. Build it from source for now. |
+| Linux | The code is there, but nobody tests it. |
 
 macOS hides some folders from every app. The dashboard tells you when that happens and opens the right page: System Settings → Privacy & Security → Full Disk Access.
 
@@ -106,6 +114,19 @@ The same app also runs on phones with Android 11 or newer. It has been tested on
 - Android has no shared trash, so DiskAtlas keeps its own. You can put items back until you empty it, and they use space until then.
 - Android does not let apps look inside other apps. That space is shown as one figure, "Apps & system".
 
+### Windows
+
+The app needs 64-bit Windows 10 (version 1809 or newer) or Windows 11. Items go to the Recycle Bin, and uninstalling a program opens its own uninstaller. The [Windows guide](docs/WINDOWS_RELEASE_GUIDE.md) says how to build and install it.
+
+### iPhone and iPad
+
+The app needs iOS 15 or newer. Apple keeps apps apart from each other, so it can do less there than on other systems:
+
+- It shows how full the device is.
+- It lists your photos and videos by size, and lets you look at them and delete them. iOS asks you before each deletion, and keeps them in Recently Deleted for up to 30 days.
+- It scans folders you choose in the Files app, such as On My iPhone or a USB drive. Deleted items go to a trash that DiskAtlas keeps, so you can put them back.
+- It cannot see or clean other apps.
+
 ## Build it
 
 You need [Node.js](https://nodejs.org) 20 or newer, [Rust](https://rustup.rs) 1.80 or newer, and:
@@ -114,6 +135,7 @@ You need [Node.js](https://nodejs.org) 20 or newer, [Rust](https://rustup.rs) 1.
 | :--- | :--- |
 | macOS | `xcode-select --install` |
 | Windows | Visual Studio C++ Build Tools ([guide](docs/WINDOWS_RELEASE_GUIDE.md)) |
+| iPhone | a Mac with Xcode ([below](#build-the-iphone-app)) |
 | Linux | `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev` |
 
 ```bash
@@ -134,7 +156,25 @@ rustup target add aarch64-linux-android
 npx tauri android build --debug --target aarch64 --apk
 ```
 
-The app is written to `src-tauri/gen/android/app/build/outputs/apk/`. For a release, leave out `--debug` and sign the result with `scripts/sign-android.sh`. The Android parts are in `src-tauri/gen/android` (Kotlin) and `src-tauri/src/services/android.rs`.
+The app is written to `src-tauri/gen/android/app/build/outputs/apk/`. For a release, leave out `--debug` and sign the result with `scripts/sign-android.sh`. The Android parts are in `src-tauri/gen/android` (Kotlin) and `src-tauri/src/services/device.rs`.
+
+### Build the iPhone app
+
+You need a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). To try it in the simulator:
+
+```bash
+rustup target add aarch64-apple-ios-sim
+npm run tauri -- ios dev
+```
+
+To put it on your own iPhone, connect it, add your Apple ID in Xcode → Settings → Accounts and set your team as `APPLE_DEVELOPMENT_TEAM`. Then:
+
+```bash
+rustup target add aarch64-apple-ios
+npm run tauri -- ios dev --host
+```
+
+With a free Apple ID the app stops opening after 7 days and has to be installed again. The App Store and TestFlight need a paid Apple Developer account. The iPhone parts are in `src-tauri/ios` (Swift) and `src-tauri/src/services/device.rs`.
 
 ## Work on it
 
@@ -144,6 +184,7 @@ The app is written to `src-tauri/gen/android/app/build/outputs/apk/`. For a rele
 | `npm run dev` | Runs only the interface at `localhost:1420` with made-up data, no Rust needed |
 | `npm run build` | Checks types and builds the interface |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Tests the scanner, sorting and cleanup rules |
+| `tests/ios/run.sh` | Uses a simulator build of the iPhone app and saves screenshots |
 
 The interface is React, TypeScript, Tailwind and D3 in `src/`. The scanner, sorting, cleanup and SQLite storage are Rust in `src-tauri/`. [Tauri](https://tauri.app) joins the two.
 
