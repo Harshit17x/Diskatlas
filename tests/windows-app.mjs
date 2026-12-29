@@ -1,5 +1,6 @@
 // Uses the installed Windows app the way a person does: scan, preview, delete, look around.
 // Usage: node tests/windows-app.mjs <DiskAtlas.exe> <folder for screenshots>
+// The app must be built with the settings from windows-test-build.mjs.
 // It makes its own sample folder and deletes only from there. Meant for a test computer.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -44,15 +45,15 @@ async function connect() {
     }
     await sleep(1000);
   }
-  throw new Error('The app did not open a window.');
+  // What runs on the computer tells why.
+  const list = "Get-CimInstance Win32_Process | Where-Object Name -match 'diskatlas|webview2' | ForEach-Object CommandLine";
+  console.error(execFileSync('powershell', ['-NoProfile', '-Command', list], { encoding: 'utf8' }));
+  throw new Error('Could not reach the page of the app.');
 }
 
 makeSamples();
 mkdirSync(shots, { recursive: true });
-const app = spawn(exe, {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
-  stdio: 'inherit',
-});
+const app = spawn(exe, { stdio: 'inherit' });
 const socket = await connect();
 const waiting = new Map();
 const problems = [];

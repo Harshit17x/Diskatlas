@@ -1060,7 +1060,10 @@ mod tests {
         insert_file(&conn, "/Users/me/code/tool/target/release", "CMakeLists.txt", 300, OLD);
 
         // Identical files the user has to choose between
-        let disk = std::env::temp_dir().join(format!("diskatlas_choose_{}", std::process::id()));
+        // (not in the temporary folder: on Windows that is in AppData, which is left alone)
+        let disk = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("choose_{}", std::process::id()));
         let copy = |folder: &str| disk.join(folder).join("x.bin").to_string_lossy().to_string();
         for folder in ["a", "b", "gone"] {
             let parent = disk.join(folder);
