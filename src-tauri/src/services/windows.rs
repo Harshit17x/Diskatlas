@@ -15,7 +15,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_THUMBNAILONLY,
+    IShellItemImageFactory, SHCreateItemFromParsingName, SHQueryRecycleBinW, SHQUERYRBINFO, SIIGBF_BIGGERSIZEOK, SIIGBF_THUMBNAILONLY,
 };
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
 use winreg::RegKey;
@@ -46,6 +46,16 @@ pub fn has_recycle_bin(path: &Path) -> bool {
     // SAFETY: `root` ends with a zero and outlives the call.
     let kind = unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) };
     !matches!(kind, DRIVE_REMOVABLE | DRIVE_REMOTE)
+}
+
+/// What the Recycle Bins of all drives hold together.
+pub fn recycle_bin_bytes() -> Option<u64> {
+    let mut info = SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+    // SAFETY: `info` says how large it is and outlives the call. No path means every drive.
+    unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info) }.ok()?;
+    // The struct may be packed, so copy the number instead of pointing at it.
+    let bytes = info.i64Size;
+    Some(bytes.max(0) as u64)
 }
 
 /// The picture File Explorer shows for a file, as a BMP. `None` when it would only be an icon.

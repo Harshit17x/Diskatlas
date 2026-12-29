@@ -28,7 +28,7 @@ use crate::commands::{
     drives::{get_drive_details, get_drives, list_drives},
     files::{
         delete_app_trash, export_scan, get_app_trash, get_disk_access, open_app_settings, open_disk_access_settings,
-        open_file, preview_file, restore_app_trash, reveal_path, search_scan,
+        get_system_trash_size, open_file, open_system_trash, preview_file, restore_app_trash, reveal_path, search_scan,
     },
     device::{add_folder, delete_photos, get_photo_thumbnail, get_photos, remove_folder},
     history::{
@@ -117,6 +117,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_system_info,
+            get_system_trash_size,
+            open_system_trash,
             add_folder,
             remove_folder,
             get_photos,

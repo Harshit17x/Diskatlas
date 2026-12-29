@@ -321,6 +321,8 @@ const commands: Record<string, (args: Args) => unknown> = {
       results: items.map((i) => ({ ...i, status: 'success', cleanupMethod: useRecycleBin ? 'recycle_bin' : 'permanent_delete', isReversible: useRecycleBin })),
     };
   },
+  get_system_trash_size: () => 12.4 * GB,
+  open_system_trash: () => null,
   add_folder: () => null,
   remove_folder: () => null,
   get_photos: () => ({ access: 'full', photos: demoPhotos, totals: { video: { count: 214, sizeBytes: 38.2 * GB }, photo: { count: 9120, sizeBytes: 21.4 * GB }, screenshot: { count: 1304, sizeBytes: 2.1 * GB } } }),

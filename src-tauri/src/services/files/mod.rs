@@ -172,7 +172,7 @@ impl FilesService {
     }
 
     #[cfg(desktop)]
-    fn launch(command: &mut Command, failure: &str) -> Result<()> {
+    pub fn launch(command: &mut Command, failure: &str) -> Result<()> {
         let mut child = command
             .spawn()
             .map_err(|err| AppError::System(format!("{failure}: {err}")))?;

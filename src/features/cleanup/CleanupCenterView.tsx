@@ -25,6 +25,7 @@ import { useRefresh } from '../../utils/refresh';
 import { formatBytes, formatTimestamp, countOf } from '../../utils/formatters';
 import { BIN, isMobile } from '../../utils/platform';
 import { AppTrash } from './AppTrash';
+import { SystemTrash } from './SystemTrash';
 import { CleanupResultsBanner } from '../../components/cleanup/CleanupResultsBanner';
 import {
   CheckCircle2,
@@ -446,6 +447,7 @@ export const CleanupCenterView: React.FC = () => {
 
       {/* Execution Results Banner */}
       <CleanupResultsBanner />
+      {!isMobile && <SystemTrash />}
 
       {/* 2. Primary Tabs */}
       <Tabs

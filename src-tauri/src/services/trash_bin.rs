@@ -57,6 +57,44 @@ pub fn move_to_trash(path: &Path) -> std::result::Result<(), String> {
     AppTrash::new(&storage).add(path).map_err(|e| e.to_string())
 }
 
+/// How much the computer's Trash holds. `None` when it cannot be read: macOS keeps it closed
+/// without Full Disk Access. Always `None` on phones, which show DiskAtlas's own trash instead.
+pub fn system_trash_bytes() -> Option<u64> {
+    #[cfg(windows)]
+    return crate::services::windows::recycle_bin_bytes();
+    #[cfg(all(unix, desktop))]
+    {
+        let folder = system_trash_folder()?;
+        fs::read_dir(&folder).ok()?;
+        Some(measure_dir_parallel(&folder).size_bytes)
+    }
+    #[cfg(mobile)]
+    None
+}
+
+pub fn open_system_trash() -> Result<()> {
+    #[cfg(windows)]
+    let (program, target) = ("explorer.exe", PathBuf::from("shell:RecycleBinFolder"));
+    #[cfg(all(unix, desktop))]
+    let (program, target) = (
+        if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" },
+        system_trash_folder().ok_or_else(|| AppError::NotFound("There is no Trash yet".into()))?,
+    );
+    #[cfg(desktop)]
+    return crate::services::files::FilesService::launch(
+        std::process::Command::new(program).arg(target),
+        "Could not open the Trash",
+    );
+    #[cfg(mobile)]
+    Err(AppError::System("The Trash is in the Cleanup Center".into()))
+}
+
+#[cfg(all(unix, desktop))]
+fn system_trash_folder() -> Option<PathBuf> {
+    let inside = if cfg!(target_os = "macos") { ".Trash" } else { ".local/share/Trash/files" };
+    crate::services::home::home_dir().map(|home| home.join(inside)).filter(|folder| folder.is_dir())
+}
+
 /// The trash folders DiskAtlas keeps itself. None on computers.
 pub fn app_trashes() -> Vec<AppTrash> {
     #[cfg(mobile)]

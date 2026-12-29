@@ -185,6 +185,8 @@ try {
     for (const item of report.items) assert.ok(!item.path.includes('/'), item.path);
     await click('Cleanup Center');
     await seen('Quick sweep');
+    // It holds the file that was deleted above.
+    await seen('The Recycle Bin holds');
   });
   for (const page of ['Storage Analysis', 'Recommendations', 'Developer Storage', 'Hidden Files', 'Duplicate Finder', 'History', 'Settings', 'Dashboard']) {
     await step(page.toLowerCase(), () => click(page));

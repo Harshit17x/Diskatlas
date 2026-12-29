@@ -6,7 +6,7 @@ use crate::error::{AppError, Result};
 use crate::models::files::{DiskAccess, ExportResult, FilePreview, SearchHit, TrashItem};
 use crate::services::files::FilesService;
 use crate::services::preview::PreviewService;
-use crate::services::trash_bin::app_trashes;
+use crate::services::trash_bin::{self, app_trashes};
 use crate::storage::DbPool;
 
 #[command]
@@ -88,6 +88,17 @@ pub async fn open_disk_access_settings() -> Result<()> {
 #[command]
 pub async fn open_app_settings() -> Result<()> {
     FilesService::open_app_settings()
+}
+
+/// How much the computer's Trash or Recycle Bin holds, or nothing when that cannot be read.
+#[command]
+pub async fn get_system_trash_size() -> Result<Option<u64>> {
+    in_background(|| Ok(trash_bin::system_trash_bytes())).await
+}
+
+#[command]
+pub async fn open_system_trash() -> Result<()> {
+    trash_bin::open_system_trash()
 }
 
 /// Newest first. Always empty on computers, which have a system Trash.
