@@ -47,3 +47,39 @@ jobs:
       - run: mkdir -p dist
         shell: bash
       - run: cargo test --locked --no-fail-fast --manifest-path src-tauri/Cargo.toml
+
+  windows-app:
+    name: Windows app
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: windows-app-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - run: npm run tauri -- build --bundles nsis -- --locked
+      - name: Install it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process -Wait $setup.FullName -ArgumentList '/S'
+          Get-ChildItem "$env:LOCALAPPDATA/DiskAtlas"
+      - name: Use it
+        shell: pwsh
+        run: node tests/windows-app.mjs "$env:LOCALAPPDATA/DiskAtlas/diskatlas.exe" screenshots
+        timeout-minutes: 8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-app
+          path: |
+            screenshots
+            src-tauri/target/release/bundle/nsis/*-setup.exe
