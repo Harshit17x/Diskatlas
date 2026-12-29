@@ -32,6 +32,8 @@ export const SlidingPill: React.FC<SlidingPillProps> = ({ activeKey, className =
     const frame = requestAnimationFrame(() => { placed.current = true; });
     const observer = new ResizeObserver(measure);
     observer.observe(parent);
+    // A tab can grow, such as when its count arrives, in a bar that is already full.
+    for (const item of parent.children) if (item !== ref.current) observer.observe(item);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
