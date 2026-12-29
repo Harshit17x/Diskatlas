@@ -418,6 +418,6 @@ mod tests {
     #[test]
     fn reveal_refuses_relative_and_missing_paths() {
         assert!(matches!(FilesService::reveal("-a Calculator"), Err(AppError::ValidationFailed(_))));
-        assert!(matches!(FilesService::reveal("/no/such/diskatlas/file"), Err(AppError::NotFound(_))));
+        assert!(matches!(FilesService::reveal(std::env::temp_dir().join("no such file").to_str().unwrap()), Err(AppError::NotFound(_))));
     }
 }

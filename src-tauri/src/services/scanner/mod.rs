@@ -50,18 +50,16 @@ mod tests {
         // 2.1 Nested folders
         let nested_dir = root.join("level1").join("level2");
         fs::create_dir_all(&nested_dir).unwrap();
-        let mut f1 = File::create(nested_dir.join("sample.txt")).unwrap();
-        f1.write_all(b"Hello from nested file!").unwrap();
+        fs::write(nested_dir.join("sample.txt"), "Hello from nested file!").unwrap();
 
         // 2.2 Hidden files
         let hidden_file = root.join(".hidden_config");
-        let mut f2 = File::create(&hidden_file).unwrap();
-        f2.write_all(&vec![b's'; 1024 * 1024]).unwrap();
+        // Closed right away: Windows lists the size of an open file late.
+        fs::write(&hidden_file, vec![b's'; 1024 * 1024]).unwrap();
 
         // 2.3 Unknown extension
         let custom_ext_file = root.join("artifact.datx9");
-        let mut f3 = File::create(&custom_ext_file).unwrap();
-        f3.write_all(&vec![0x5A; 1024 * 1024]).unwrap();
+        fs::write(&custom_ext_file, vec![0x5A; 1024 * 1024]).unwrap();
 
         // Small, but always listed because it marks a project root
         File::create(root.join("package.json")).unwrap().write_all(b"{}").unwrap();

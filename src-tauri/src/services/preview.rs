@@ -385,7 +385,7 @@ mod tests {
         std::fs::create_dir(files.0.join("App.pdf")).unwrap();
         assert!(PreviewService::open(files.0.join("App.pdf").to_str().unwrap()).is_err());
         assert!(PreviewService::preview("-n").is_err());
-        assert!(matches!(PreviewService::preview("/no/such/diskatlas/file"), Err(AppError::NotFound(_))));
+        assert!(matches!(PreviewService::preview(files.0.join("missing").to_str().unwrap()), Err(AppError::NotFound(_))));
     }
 
     #[cfg(unix)]
