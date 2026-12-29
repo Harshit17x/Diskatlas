@@ -66,6 +66,10 @@ jobs:
           key: windows-app-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: npm ci
       - run: npm run tauri -- build --bundles nsis -- --locked
+        env:
+          # The app works the same without the slow last optimisation, which takes minutes here.
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
       - name: Install it
         shell: pwsh
         run: |
