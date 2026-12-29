@@ -139,6 +139,10 @@ try {
   await step('files', async () => {
     await click('See files');
     await seen('trip.mp4');
+    const first = (name) => until(`${name} first`, `document.querySelector('tbody tr')?.innerText.includes(${JSON.stringify(name)})`);
+    await first('trip.mp4');
+    await click('Size');
+    await first('package.json');
   });
   await step('search and preview a text', async () => {
     await click('Search or jump to');

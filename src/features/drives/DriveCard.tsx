@@ -98,7 +98,8 @@ export const DriveCard: React.FC<DriveCardProps> = ({
           <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
             <div
               className={`w-9 h-9 flex-shrink-0 rounded flex items-center justify-center ${
-                isSelected ? 'bg-accent text-on-accent' : 'bg-elevated text-secondary'
+                // The icons have colours of their own, which would vanish on the accent colour.
+                isSelected ? 'bg-accent [&>svg]:text-on-accent' : 'bg-elevated text-secondary'
               }`}
             >
               {getDriveIcon(drive.driveType)}

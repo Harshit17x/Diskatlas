@@ -143,27 +143,25 @@ export function DataTable<TData, TValue>({
                       aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
                       className="whitespace-nowrap px-4 py-3 text-2xs font-medium text-muted"
                     >
-                      <button
-                        type="button"
-                        disabled={!canSort}
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="flex items-center gap-1.5 enabled:hover:text-primary"
-                      >
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                        {canSort && (
-                          <span className="text-muted">
-                            {sorted === 'asc' ? (
-                              <ArrowUp className="w-3 h-3 text-accent" />
-                            ) : sorted === 'desc' ? (
-                              <ArrowDown className="w-3 h-3 text-accent" />
-                            ) : (
-                              <ArrowUpDown className="w-3 h-3 opacity-40 hover:opacity-100" />
-                            )}
-                          </span>
-                        )}
-                      </button>
+                      {header.isPlaceholder ? null : canSort ? (
+                        <button
+                          type="button"
+                          onClick={header.column.getToggleSortingHandler()}
+                          className="flex items-center gap-1.5 hover:text-primary"
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          {sorted === 'asc' ? (
+                            <ArrowUp className="w-3 h-3 text-accent" />
+                          ) : sorted === 'desc' ? (
+                            <ArrowDown className="w-3 h-3 text-accent" />
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 opacity-40" />
+                          )}
+                        </button>
+                      ) : (
+                        // Some of these headers bring their own button.
+                        flexRender(header.column.columnDef.header, header.getContext())
+                      )}
                     </th>
                   );
                 })}
@@ -187,7 +185,7 @@ export function DataTable<TData, TValue>({
                     </td>
                   ))}
                   {getPath && (
-                    <td className="w-px whitespace-nowrap pr-3">
+                    <td className="sticky right-0 w-px whitespace-nowrap bg-panel pr-3">
                       <PathActions path={getPath(row.original)} />
                     </td>
                   )}

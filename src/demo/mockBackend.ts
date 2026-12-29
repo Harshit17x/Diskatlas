@@ -298,7 +298,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   pause_scan: () => { if (progress) progress = { ...progress, status: 'paused' }; },
   resume_scan: () => { if (progress) progress = { ...progress, status: 'running' }; },
   cancel_scan: () => { if (timer) clearInterval(timer); progress = null; },
-  get_scan_files: ({ parentPath }) => filePage(parentPath && parentPath !== '/' ? fileItems.filter((f) => f.path.startsWith(`${parentPath}/`)) : fileItems),
+  get_scan_files: ({ parentPath, sortBy, sortDesc }) => {
+    const by = (f: ScanFileItem) => (sortBy === 'modified' ? f.modifiedAt ?? 0 : f.sizeBytes);
+    return filePage(
+      fileItems
+        .filter((f) => !parentPath || parentPath === '/' || f.path.startsWith(`${parentPath}/`))
+        .sort((a, b) => (sortDesc === false ? by(a) - by(b) : by(b) - by(a)))
+    );
+  },
   get_category_files: ({ category }) => filePage(fileItems.filter((f) => leaves.find((n) => n.path === f.path)?.category === category)),
 
   search_scan: ({ query, limit }) => {
