@@ -1,0 +1,85 @@
+# Builds the downloads for a release and keeps them as artifacts. It publishes nothing.
+# Start it by hand (gh workflow run release.yml --ref main) or push a branch such as release/1.3.0.
+name: Release builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run tauri -- build --bundles nsis -- --locked
+      - name: Install it and check that it starts
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $app = Start-Process "$env:LOCALAPPDATA/DiskAtlas/diskatlas.exe" -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { throw 'The app closed by itself' }
+          if (Get-NetTCPConnection -LocalPort 9222 -State Listen -ErrorAction Ignore) { throw 'This is the test build' }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  mac:
+    name: Mac disk image
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run tauri -- build --bundles app,dmg -- --locked
+      - run: codesign --verify --deep --strict src-tauri/target/release/bundle/macos/DiskAtlas.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  iphone:
+    name: iPhone app (not signed)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup target add aarch64-apple-ios
+      - run: npm ci
+      - run: command -v xcodegen || brew install xcodegen
+      - run: npm run tauri -- ios build --no-sign --archive-only
+      - name: Pack it
+        run: |
+          app=$(find src-tauri/gen/apple/build -path '*.xcarchive/Products/Applications/*.app' -maxdepth 6 | head -1)
+          test -n "$app"
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")
+          /usr/libexec/PlistBuddy -c 'Print NSPhotoLibraryUsageDescription' "$app/Info.plist"
+          lipo -archs "$app/DiskAtlas"
+          mkdir Payload && cp -R "$app" Payload/
+          zip -qry "DiskAtlas_${version}_ios_unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: '*.ipa'
+          if-no-files-found: error
