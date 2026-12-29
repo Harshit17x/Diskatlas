@@ -25,16 +25,13 @@ import { useScanStore } from '../../stores/scanStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useUIStore } from '../../stores/uiStore';
 import { formatBytes, formatNumber } from '../../utils/formatters';
-import { DEVICE, isAndroid } from '../../utils/platform';
+import { DEVICE, isAndroid, isMac, isMobile, isWindows } from '../../utils/platform';
 
-const DEFAULT_COMMON_EXCLUSIONS = isAndroid ? ['.thumbnails', 'Android/media'] : [
-  'node_modules',
-  '.git',
-  '.Trash',
-  '$Recycle.Bin',
-  'System Volume Information',
-  'AppData/Local/Temp',
-];
+const DEFAULT_COMMON_EXCLUSIONS = isAndroid
+  ? ['.thumbnails', 'Android/media']
+  : isMobile
+  ? []
+  : ['node_modules', '.git', ...(isWindows ? ['AppData/Local/Temp', 'Windows'] : ['.Trash'])];
 
 export const ScanModal: React.FC = () => {
   const {
@@ -132,7 +129,8 @@ export const ScanModal: React.FC = () => {
     return `${mins}m ${remainingSecs}s`;
   };
 
-  const root = drives.find((d) => d.id === targetDriveId)?.mountPoint ?? '';
+  const targetDrive = drives.find((d) => d.id === targetDriveId);
+  const root = targetDrive?.mountPoint ?? '';
   const quickPicks = isAndroid
     ? [
         { label: 'Everything', path: root },
@@ -140,9 +138,10 @@ export const ScanModal: React.FC = () => {
         { label: 'Camera', path: `${root}/DCIM` },
       ]
     : [
-        { label: 'Home (recommended)', path: '~' },
-        { label: 'Whole drive', path: '/' },
-        { label: '~/Downloads', path: '~/Downloads' },
+        // The home folder is on the system drive, so it says nothing about any other drive.
+        ...(targetDrive?.isSystem ? [{ label: 'Home (recommended)', path: '~' }] : []),
+        { label: isMobile ? 'Everything' : 'Whole drive', path: root || '/' },
+        ...(targetDrive?.isSystem ? [{ label: 'Downloads', path: '~/Downloads' }] : []),
       ];
 
   const isCompleted = summary !== null;
@@ -158,7 +157,7 @@ export const ScanModal: React.FC = () => {
           ? 'Scanning'
           : isCompleted
           ? 'Scan complete'
-          : isAndroid
+          : isMobile
           ? 'Scan storage'
           : 'Scan a drive'
       }
@@ -269,7 +268,7 @@ export const ScanModal: React.FC = () => {
               {drives.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name || d.mountPoint}
-                  {!isAndroid && ` (${d.driveLetter || d.mountPoint}) - ${d.fileSystem || 'Storage'}`}{' '}
+                  {!isMobile && ` (${d.driveLetter || d.mountPoint}) - ${d.fileSystem || 'Storage'}`}{' '}
                   {d.totalBytes ? `• ${formatBytes(d.totalBytes)}` : ''}
                 </option>
               ))}
@@ -286,7 +285,7 @@ export const ScanModal: React.FC = () => {
               type="text"
               value={targetPath}
               onChange={(e) => setTargetPath(e.target.value)}
-              placeholder={isAndroid ? 'e.g. /storage/emulated/0/DCIM' : 'e.g. C:\\ or /Users/username or ~'}
+              placeholder={isAndroid ? 'e.g. /storage/emulated/0/DCIM' : isWindows ? 'e.g. C:\\ or C:\\Users\\you' : 'e.g. / or /Users/you or ~'}
               className="w-full bg-elevated border border-border rounded px-3 py-2 tabular-nums text-xs text-primary focus:outline-none focus:border-accent"
             />
             {/* Quick Scope Presets */}
@@ -308,7 +307,7 @@ export const ScanModal: React.FC = () => {
               ))}
             </div>
 
-            {targetPath === '/' && (
+            {isMac && targetPath === '/' && (
               <div className="p-2 bg-accent/5 border border-accent/20 rounded text-2xs text-secondary flex items-start gap-1.5 mt-1">
                 <span className="text-accent font-bold">Tip:</span>
                 <span>
@@ -481,7 +480,7 @@ export const ScanModal: React.FC = () => {
               </div>
               {progress?.currentFile && (
                 <span className="text-3xs text-accent tabular-nums truncate max-w-[160px] md:max-w-[280px]">
-                  {progress.currentFile.split('/').pop() || progress.currentFile}
+                  {progress.currentFile.split(/[\\/]/).pop() || progress.currentFile}
                 </span>
               )}
             </div>
@@ -491,7 +490,7 @@ export const ScanModal: React.FC = () => {
                 <FileText className="w-4 h-4 text-accent shrink-0 animate-pulse" />
                 <div className="min-w-0 flex-1">
                   <div className="text-xs tabular-nums text-primary truncate font-medium">
-                    {progress.currentFile.split('/').pop() || progress.currentFile}
+                    {progress.currentFile.split(/[\\/]/).pop() || progress.currentFile}
                   </div>
                   <div className="text-3xs tabular-nums text-muted truncate">
                     {progress.currentFile}

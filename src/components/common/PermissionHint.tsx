@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { isMac } from '../../utils/platform';
 
 const STALL_MS = 6000;
 
@@ -18,7 +19,7 @@ export const PermissionHint: React.FC<{ progress?: string | number; className?: 
     return () => clearTimeout(timer);
   }, [progress]);
 
-  if (!stalled || !/Mac/i.test(navigator.userAgent)) return null;
+  if (!stalled || !isMac) return null;
   return (
     <p role="status" className={`anim-fade text-xs text-secondary ${className}`}>
       Still waiting? macOS may be asking whether DiskAtlas can read these folders. Answer its message to continue.

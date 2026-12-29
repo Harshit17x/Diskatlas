@@ -1,4 +1,4 @@
-import { isAndroid } from './platform';
+import { isMobile, isWindows } from './platform';
 
 /**
  * The 16 classifier categories shown as a few groups, each with one fixed colour, so a
@@ -38,7 +38,7 @@ const LABELS: Record<string, string> = {
   archives: 'Archives',
   backups: 'Backups',
   temporary: 'Temporary files',
-  os: isAndroid ? 'System' : 'macOS & system',
+  os: isMobile ? 'System' : isWindows ? 'Windows & system' : 'macOS & system',
   hidden: 'Hidden files',
   unknown: 'Unclassified',
   mixed: 'Mixed',

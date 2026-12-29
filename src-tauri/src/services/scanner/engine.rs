@@ -506,6 +506,7 @@ impl ScanEngine {
                 let app_handle = &app_handle;
                 let work_queue = &work_queue;
                 let queue_cv = &queue_cv;
+                #[cfg(unix)]
                 let visited_dirs = &visited_dirs;
                 #[cfg(unix)]
                 let visited_file_inodes = &visited_file_inodes;

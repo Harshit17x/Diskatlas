@@ -14,7 +14,7 @@ import { useScanStore } from '../../stores/scanStore';
 import type { SearchHit } from '../../types/bindings';
 import { formatBytes } from '../../utils/formatters';
 import { FILE_MANAGER, exportScan, openInExplorer, revealPath } from '../../utils/paths';
-import { isAndroid } from '../../utils/platform';
+import { isMobile, shortcut as shortcutLabel } from '../../utils/platform';
 import { resolvePreferredSessionId } from '../../utils/session';
 import { safeInvoke } from '../../utils/tauri';
 import { PathActions } from '../common/PathActions';
@@ -48,7 +48,7 @@ export const CommandPalette: React.FC = () => {
         title: label,
         category: 'Navigation' as const,
         icon: <Icon className="w-4 h-4" />,
-        shortcut: isAndroid ? undefined : shortcut,
+        shortcut: isMobile ? undefined : shortcut,
         onSelect: () => setActiveTab(id),
       })),
       {
@@ -60,7 +60,7 @@ export const CommandPalette: React.FC = () => {
       },
       {
         id: 'action-scan',
-        title: isAndroid ? 'Scan storage' : 'Scan a drive',
+        title: isMobile ? 'Scan storage' : 'Scan a drive',
         category: 'Actions',
         icon: <Play className="w-4 h-4" />,
         onSelect: () => openScanModal(),
@@ -84,7 +84,7 @@ export const CommandPalette: React.FC = () => {
         title: 'Refresh drives',
         category: 'Actions',
         icon: <RefreshCw className="w-4 h-4" />,
-        shortcut: isAndroid ? undefined : '⌘R',
+        shortcut: isMobile ? undefined : shortcutLabel('R'),
         onSelect: () => {
           fetchDrives();
           fetchSystemInfo();

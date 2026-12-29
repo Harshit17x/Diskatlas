@@ -6,7 +6,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useUIStore } from '../../stores/uiStore';
 import type { FilePreview as Preview } from '../../types/bindings';
 import { formatBytes, formatTimestamp } from '../../utils/formatters';
-import { DEVICE } from '../../utils/platform';
+import { BIN, DEVICE } from '../../utils/platform';
 import { safeInvoke } from '../../utils/tauri';
 import { Button } from './Button';
 import { Modal } from './Modal';
@@ -134,7 +134,7 @@ function askToDelete({ path, name, sizeBytes, kind, inCloud }: Preview) {
         confidence: 1,
         recoverableBytes: sizeBytes,
         expectedConsequences: 'The file is no longer in its folder.',
-        recommendedAction: 'Move to Trash.',
+        recommendedAction: `Move to the ${BIN}.`,
         isCloudSynced: inCloud,
         cloudWarning: null,
         isBlocked: false,
@@ -146,7 +146,7 @@ function askToDelete({ path, name, sizeBytes, kind, inCloud }: Preview) {
     onSuccess: ({ results: [result] }) => {
       const { show } = useNoticeStore.getState();
       if (result?.status !== 'success') show(result?.errorMessage ?? `${name} could not be deleted.`, { tone: 'error' });
-      else show(result.cleanupMethod === 'recycle_bin' ? `Moved ${name} to the Trash.` : `Deleted ${name}.`);
+      else show(result.cleanupMethod === 'recycle_bin' ? `Moved ${name} to the ${BIN}.` : `Deleted ${name}.`);
     },
   });
 }

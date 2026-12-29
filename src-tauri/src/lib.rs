@@ -27,7 +27,7 @@ use crate::commands::{
     developer::{get_developer_storage, get_docker_storage, get_global_tool_caches},
     drives::{get_drive_details, get_drives, list_drives},
     files::{
-        delete_app_trash, export_scan, get_app_trash, get_disk_access, open_disk_access_settings,
+        delete_app_trash, export_scan, get_app_trash, get_disk_access, open_app_settings, open_disk_access_settings,
         open_file, preview_file, restore_app_trash, reveal_path, search_scan,
     },
     history::{
@@ -143,6 +143,7 @@ pub fn run() {
             preview_file,
             open_file,
             get_disk_access,
+            open_app_settings,
             open_disk_access_settings,
             get_app_trash,
             restore_app_trash,

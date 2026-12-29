@@ -160,6 +160,17 @@ impl FilesService {
         Err(AppError::System("This system has no such setting".into()))
     }
 
+    /// Only Windows itself can remove a program cleanly: its installer also wrote to the registry.
+    pub fn open_app_settings() -> Result<()> {
+        #[cfg(windows)]
+        return Self::launch(
+            Command::new("explorer.exe").arg("ms-settings:appsfeatures"),
+            "Could not open Settings",
+        );
+        #[cfg(not(windows))]
+        Err(AppError::System("This system has no such setting".into()))
+    }
+
     #[cfg(not(target_os = "android"))]
     fn launch(command: &mut Command, failure: &str) -> Result<()> {
         let mut child = command

@@ -22,7 +22,7 @@ import { useAdvancedAnalysisStore } from '../../stores/advancedAnalysisStore';
 import { useHistoryStore } from '../../stores/historyStore';
 import { useUIStore } from '../../stores/uiStore';
 import { formatBytes, formatTimestamp, countOf } from '../../utils/formatters';
-import { isAndroid } from '../../utils/platform';
+import { BIN, isMobile } from '../../utils/platform';
 import { AppTrash } from './AppTrash';
 import { CleanupResultsBanner } from '../../components/cleanup/CleanupResultsBanner';
 import {
@@ -48,10 +48,9 @@ import {
   Zap,
 } from 'lucide-react';
 
-const BIN = isAndroid ? 'Trash' : 'Recycle Bin';
 
 export const CleanupCenterView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState(isAndroid ? 'plan' : 'quick_sweep');
+  const [activeTab, setActiveTab] = useState(isMobile ? 'plan' : 'quick_sweep');
   const [trashCount, setTrashCount] = useState<number | undefined>();
   const [sweepCategoryFilter, setSweepCategoryFilter] = useState<string>('all');
   const [sweepSearch, setSweepSearch] = useState('');
@@ -112,7 +111,7 @@ export const CleanupCenterView: React.FC = () => {
     fetchForgottenFiles();
     fetchCleanupPlan(selectedSessionId);
     // The quick sweep knows where computers keep caches and build output.
-    if (!isAndroid && !quickSweepReport && !loadingQuickSweep) {
+    if (!isMobile && !quickSweepReport && !loadingQuickSweep) {
       runQuickSweep();
     }
   }, [
@@ -415,11 +414,11 @@ export const CleanupCenterView: React.FC = () => {
       {/* 1. Header & Session Selector */}
       <PageHeader
         title="Cleanup Center"
-        description="You choose what goes. Items move to the Trash and every removal is logged."
+        description={`You choose what goes. Items move to the ${BIN} and every removal is logged.`}
       >
           <SessionSelect value={selectedSessionId} onChange={handleSessionChange} />
 
-          {!isAndroid && (
+          {!isMobile && (
             <Button
               variant="primary"
               size="sm"
@@ -452,9 +451,9 @@ export const CleanupCenterView: React.FC = () => {
       {/* 2. Primary Tabs */}
       <Tabs
         tabs={[
-          ...(isAndroid ? [] : [{ id: 'quick_sweep', label: 'Quick sweep', count: quickSweepReport?.totalItems }]),
+          ...(isMobile ? [] : [{ id: 'quick_sweep', label: 'Quick sweep', count: quickSweepReport?.totalItems }]),
           { id: 'plan', label: 'From last scan', count: cleanupPlan?.totalItems },
-          ...(isAndroid ? [{ id: 'trash', label: 'Trash', count: trashCount }] : []),
+          ...(isMobile ? [{ id: 'trash', label: 'Trash', count: trashCount }] : []),
           { id: 'audit', label: 'Removed items', count: auditTotalItems },
           { id: 'forgotten', label: 'Forgotten files', count: forgottenFiles?.totalItems },
         ]}
@@ -932,7 +931,7 @@ export const CleanupCenterView: React.FC = () => {
       )}
 
       {/* Stays mounted so its tab can show a count. */}
-      {isAndroid && (
+      {isMobile && (
         <div hidden={activeTab !== 'trash'}>
           <AppTrash refreshKey={executionResponse} onCount={setTrashCount} />
         </div>

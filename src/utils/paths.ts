@@ -3,14 +3,14 @@ import { useNoticeStore } from '../stores/noticeStore';
 import { useUIStore } from '../stores/uiStore';
 import { formatNumber } from './formatters';
 import { resolvePreferredSessionId } from './session';
-import { isAndroid, isMac } from './platform';
+import { isMac, isMobile, isWindows } from './platform';
 import { safeInvoke } from './tauri';
 
-export const FILE_MANAGER = isAndroid
+export const FILE_MANAGER = isMobile
   ? 'Files'
   : isMac
   ? 'Finder'
-  : /Win/i.test(navigator.userAgent)
+  : isWindows
   ? 'File Explorer'
   : 'file manager';
 

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ActiveTab } from '../types/ui';
-import { isAndroid, isDesktopApp } from '../utils/platform';
+import { isAndroid, isDesktopApp, isMobile } from '../utils/platform';
 import { safeInvoke } from '../utils/tauri';
 import { applyTheme, type RevealOrigin } from '../utils/theme';
 
@@ -36,7 +36,7 @@ const systemDark =
 const loadPreference = (): ThemePreference => {
   const saved = typeof window !== 'undefined' ? localStorage.getItem(THEME_KEY) : null;
   if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-  return isAndroid ? 'system' : 'light';
+  return isMobile ? 'system' : 'light';
 };
 
 const resolveTheme = (preference: ThemePreference): ThemeMode => {

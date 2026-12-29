@@ -16,6 +16,8 @@ import type {
   InstalledAppInfo,
 } from '../../types/bindings';
 import { safeInvoke } from '../../utils/tauri';
+import { BIN, isWindows } from '../../utils/platform';
+import { useNoticeStore } from '../../stores/noticeStore';
 import { useAnalysisStore } from '../../stores/analysisStore';
 import { useCleanupStore } from '../../stores/cleanupStore';
 import { useHistoryStore } from '../../stores/historyStore';
@@ -138,7 +140,7 @@ export const ApplicationsView: React.FC = () => {
       confidence: 0.95,
       recoverableBytes: p.sizeBytes,
       expectedConsequences: `${app.name} recreates temporary caches automatically; app and preferences stay intact.`,
-      recommendedAction: 'Move app cache files to Trash.',
+      recommendedAction: `Move the app's cache files to the ${BIN}.`,
       isCloudSynced: false,
       cloudWarning: null,
       isBlocked: false,
@@ -155,8 +157,17 @@ export const ApplicationsView: React.FC = () => {
     });
   };
 
-  const askUninstallApp = (app: InstalledAppInfo) => {
+  const askUninstallApp = async (app: InstalledAppInfo) => {
     if (app.isSystemApp) return;
+    if (isWindows) {
+      const res = await safeInvoke<void>('open_app_settings');
+      useNoticeStore
+        .getState()
+        .show(res.ok ? `Find ${app.name} in the list, then choose Uninstall.` : res.error.message, {
+          tone: res.ok ? undefined : 'error',
+        });
+      return;
+    }
     const candidates: CleanupItemCandidate[] = [
       {
         id: `${app.id}-bundle`,
@@ -169,7 +180,7 @@ export const ApplicationsView: React.FC = () => {
         reason: `Application bundle${app.bundleId ? ` (${app.bundleId})` : ''}.`,
         confidence: 0.95,
         recoverableBytes: app.bundleSizeBytes,
-        expectedConsequences: 'Moves application bundle to Trash (restorable from Trash if needed).',
+        expectedConsequences: 'The app moves to the Trash. You can put it back from there.',
         recommendedAction: 'Quit the application before moving to Trash.',
         isCloudSynced: false,
         cloudWarning: null,
@@ -186,10 +197,10 @@ export const ApplicationsView: React.FC = () => {
         category: p.isCacheSafe ? 'temporary' : 'applications',
         group: 'review_required' as const,
         riskLevel: (p.isCacheSafe ? 'low' : 'moderate') as 'low' | 'moderate',
-        reason: `Associated ${p.kind.replace('_', ' ')} data discovered in ~/Library.`,
+        reason: `Associated ${p.kind.replace('_', ' ')} data of this app.`,
         confidence: 0.9,
         recoverableBytes: p.sizeBytes,
-        expectedConsequences: 'Moves app support/cache/preference remnants cleanly to Trash.',
+        expectedConsequences: 'The app\'s data and settings move to the Trash.',
         recommendedAction: 'Review associated Library paths before confirming cleanup.',
         isCloudSynced: false,
         cloudWarning: null,
@@ -201,7 +212,7 @@ export const ApplicationsView: React.FC = () => {
     ];
 
     openDirectCleanupConfirmation({
-      title: `Move ${app.name} & Leftovers to Trash`,
+      title: `Move ${app.name} and its data to the Trash`,
       items: candidates,
       source: 'applications',
       onSuccess: fetchInventory,
@@ -234,7 +245,7 @@ export const ApplicationsView: React.FC = () => {
       reason: l.reason,
       confidence: 0.9,
       recoverableBytes: l.sizeBytes,
-      expectedConsequences: 'Moves orphaned Library remnant to Trash cleanly.',
+      expectedConsequences: 'The files move to the Trash.',
       recommendedAction: 'Confirm app is no longer installed before removing leftovers.',
       isCloudSynced: false,
       cloudWarning: null,
@@ -290,7 +301,11 @@ export const ApplicationsView: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         title="Applications"
-        description="Installed apps, the data they keep, and files left behind by apps you removed."
+        description={
+          isWindows
+            ? 'Installed programs and the data they keep.'
+            : 'Installed apps, the data they keep, and files left behind by apps you removed.'
+        }
       >
           <Button
             variant="outline"
@@ -321,7 +336,7 @@ export const ApplicationsView: React.FC = () => {
       )}
 
       {/* Summary Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${isWindows ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
         <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Installed apps</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
@@ -345,7 +360,7 @@ export const ApplicationsView: React.FC = () => {
           </div>
           <span className="mt-1 block text-2xs text-muted">Settings, caches and containers</span>
         </Card>
-        <Card padding="md">
+        {!isWindows && <Card padding="md">
           <span className="flex h-5 items-center gap-1.5 text-2xs font-medium text-secondary">Left behind</span>
           <div className="text-xl font-semibold tabular-nums tracking-tight text-primary mt-1">
             {inventory ? formatBytes(inventory.totalLeftoversBytes) : '—'}
@@ -353,14 +368,14 @@ export const ApplicationsView: React.FC = () => {
           <span className="mt-1 block text-2xs text-muted">
             {inventory?.leftovers.length ?? 0} items from removed apps
           </span>
-        </Card>
+        </Card>}
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <Tabs
           tabs={[
             { id: 'installed', label: 'Installed', count: inventory?.apps.length },
-            { id: 'leftovers', label: 'Left behind', count: inventory?.leftovers.length },
+            ...(isWindows ? [] : [{ id: 'leftovers', label: 'Left behind', count: inventory?.leftovers.length }]),
             { id: 'classified', label: 'From last scan', count: classifiedApps.length },
           ]}
           activeTab={activeTab}
@@ -459,14 +474,15 @@ export const ApplicationsView: React.FC = () => {
                         icon={app.isSystemApp ? <Lock className="w-3 h-3" /> : <Trash2 className="w-3 h-3" />}
                         onClick={() => askUninstallApp(app)}
                       >
-                        {app.isSystemApp ? 'Protected' : 'Move to Trash'}
+                        {app.isSystemApp ? 'Protected' : isWindows ? 'Uninstall…' : 'Move to Trash'}
                       </Button>
                     </div>
                   </div>
 
                   {isExpanded && (
                     <div className="pt-2 mt-2 border-t border-border/50 space-y-1.5 text-2xs">
-                      <div className="flex justify-between tabular-nums text-secondary px-2 py-1 bg-elevated/60 rounded">
+                      {/* Some Windows installers do not say where they put the program. */}
+                      {app.appPath && <div className="flex justify-between tabular-nums text-secondary px-2 py-1 bg-elevated/60 rounded">
                         <span className="flex min-w-0 items-center gap-1">
                           <span className="truncate" title={app.appPath}>{app.appPath}</span>
                           <PathActions path={app.appPath} />
@@ -474,10 +490,10 @@ export const ApplicationsView: React.FC = () => {
                         <span className="font-semibold text-primary ml-2 shrink-0">
                           {formatBytes(app.bundleSizeBytes)}
                         </span>
-                      </div>
+                      </div>}
                       {app.associatedPaths.length === 0 ? (
                         <div className="text-muted px-2 py-1 italic">
-                          No associated Library support or cache paths detected.
+                          No data of this app was found.
                         </div>
                       ) : (
                         app.associatedPaths.map((p, idx) => (

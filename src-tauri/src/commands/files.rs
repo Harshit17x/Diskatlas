@@ -79,6 +79,11 @@ pub async fn open_disk_access_settings() -> Result<()> {
     FilesService::open_disk_access_settings()
 }
 
+#[command]
+pub async fn open_app_settings() -> Result<()> {
+    FilesService::open_app_settings()
+}
+
 /// Newest first. Always empty on computers, which have a system Trash.
 #[command]
 pub async fn get_app_trash() -> Result<Vec<TrashItem>> {

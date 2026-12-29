@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DEVICE, isAndroid } from '../../utils/platform';
+import { DEVICE, isMobile, isWindows, shortcut } from '../../utils/platform';
 import { PageHeader } from '../../components/common/PageHeader';
 import { ThemePicker } from '../../components/common/ThemeSwitch';
 import { DiskAccessSetting } from '../../components/common/DiskAccess';
@@ -93,7 +93,7 @@ export const SettingsView: React.FC = () => {
         tabs={[
           { id: 'general', label: 'General' },
           { id: 'database', label: 'Database' },
-          ...(isAndroid ? [] : [{ id: 'shortcuts', label: 'Shortcuts' }]),
+          ...(isMobile ? [] : [{ id: 'shortcuts', label: 'Shortcuts' }]),
           { id: 'about', label: 'About' },
         ]}
         activeTab={activeTab}
@@ -127,7 +127,9 @@ export const SettingsView: React.FC = () => {
                 type="text"
                 value={newExclusion}
                 onChange={(e) => setNewExclusion(e.target.value)}
-                placeholder={isAndroid ? 'e.g. .thumbnails or DCIM/Private' : 'e.g. node_modules or /Users/you/Private'}
+                placeholder={isMobile
+                  ? 'e.g. .thumbnails or DCIM/Private'
+                  : `e.g. node_modules or ${isWindows ? 'C:\\Users\\you\\Private' : '/Users/you/Private'}`}
                 className="min-w-0 flex-1 bg-elevated border border-border rounded px-3 py-1.5 text-xs text-primary placeholder-muted focus:outline-none focus:border-accent"
               />
               <Button type="submit" variant="primary" size="sm">
@@ -277,7 +279,7 @@ export const SettingsView: React.FC = () => {
             <div className="py-2.5 flex items-center justify-between">
               <span className="text-secondary">Search</span>
               <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
-                ⌘K / Ctrl+K
+                {shortcut('K')}
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
@@ -289,19 +291,19 @@ export const SettingsView: React.FC = () => {
             <div className="py-2.5 flex items-center justify-between">
               <span className="text-secondary">Dashboard</span>
               <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
-                ⌘1
+                {shortcut('1')}
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
               <span className="text-secondary">Drive Explorer</span>
               <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
-                ⌘2
+                {shortcut('2')}
               </kbd>
             </div>
             <div className="py-2.5 flex items-center justify-between">
               <span className="text-secondary">Refresh drives</span>
               <kbd className="px-2 py-0.5 tabular-nums text-2xs rounded bg-elevated border border-border text-primary">
-                ⌘R
+                {shortcut('R')}
               </kbd>
             </div>
           </div>
@@ -317,7 +319,7 @@ export const SettingsView: React.FC = () => {
           {systemInfo && (
             <dl className="mt-4 divide-y divide-border border-t border-border text-xs">
               {[
-                ...(isAndroid ? [] : [['Computer', systemInfo.hostName]]),
+                ...(isMobile ? [] : [['Computer', systemInfo.hostName]]),
                 ['System', `${systemInfo.osName} ${systemInfo.osVersion}`],
                 ['Processor', `${systemInfo.arch}, ${systemInfo.cpuCount} cores`],
                 ['Memory', formatBytes(systemInfo.totalMemoryBytes, 0)],

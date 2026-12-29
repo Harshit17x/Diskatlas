@@ -4,7 +4,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useScanStore } from '../../stores/scanStore';
 import { formatNumber } from '../../utils/formatters';
-import { hasOverlayTitleBar, isAndroid } from '../../utils/platform';
+import { hasOverlayTitleBar, isMobile, shortcut } from '../../utils/platform';
 import { ThemeToggle } from '../common/ThemeSwitch';
 
 export const Header: React.FC = () => {
@@ -60,7 +60,7 @@ export const Header: React.FC = () => {
       >
         <Search className="h-3.5 w-3.5" />
         <span className="flex-1 text-left">Search or jump to</span>
-        {!isAndroid && <kbd className="font-sans text-3xs">⌘K</kbd>}
+        {!isMobile && <kbd className="font-sans text-3xs">{shortcut('K')}</kbd>}
       </button>
 
       <div className="flex items-center gap-1 md:gap-0">
@@ -78,7 +78,7 @@ export const Header: React.FC = () => {
             fetchDbHealth();
           }}
           disabled={isLoading}
-          title="Refresh drives (⌘R)"
+          title={`Refresh drives (${shortcut('R')})`}
           aria-label="Refresh drives"
           className="hidden h-8 w-8 items-center justify-center rounded text-secondary transition hover:bg-elevated hover:text-primary active:scale-90 disabled:opacity-50 md:flex"
         >

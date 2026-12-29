@@ -13,7 +13,7 @@ import { useVisualizationStore } from '../../stores/visualizationStore';
 import { CATEGORY_GROUPS, categoryGroup, categoryLabel } from '../../utils/categories';
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import { openInExplorer } from '../../utils/paths';
-import { isAndroid } from '../../utils/platform';
+import { isMobile } from '../../utils/platform';
 import { DriveList } from '../drives/DriveList';
 import { ChangesCard } from './ChangesCard';
 import { RankedList } from './RankedList';
@@ -62,7 +62,7 @@ export const DashboardView: React.FC = () => {
     // that is the apps, their private data and the system.
     const unscanned = used - list.reduce((sum, s) => sum + s.bytes, 0);
     if (unscanned > capacity * 0.001) {
-      list.push({ id: 'unscanned', label: isAndroid ? 'Apps & system' : 'Not scanned', bytes: unscanned, color: 'var(--cat-unscanned)' });
+      list.push({ id: 'unscanned', label: isMobile ? 'Apps & system' : 'Not scanned', bytes: unscanned, color: 'var(--cat-unscanned)' });
     }
     return list;
   }, [analyticsData, hasScan, used, capacity]);
@@ -107,7 +107,7 @@ export const DashboardView: React.FC = () => {
           </p>
         </div>
         <Button variant="primary" icon={<Play className="h-3.5 w-3.5" />} onClick={startScan} disabled={isScanning}>
-          {hasScan ? 'Scan again' : isAndroid ? 'Scan' : 'Scan drive'}
+          {hasScan ? 'Scan again' : isMobile ? 'Scan' : 'Scan drive'}
         </Button>
       </div>
 

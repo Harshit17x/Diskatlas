@@ -348,6 +348,23 @@ impl ApplicationsService {
             && parts[1].len() >= 2
     }
 
+    /// Windows keeps a list of what is installed, so there is no need to look for programs.
+    #[cfg(windows)]
+    fn discover_app_bundles(_home_path: &Path) -> Vec<RawBundle> {
+        crate::services::windows::installed_programs()
+            .into_iter()
+            .map(|program| RawBundle {
+                is_system: false,
+                name: program.name,
+                bundle_id: program.publisher,
+                version: program.version,
+                app_path: program.folder.unwrap_or_default(),
+                reported_bytes: program.reported_bytes,
+            })
+            .collect()
+    }
+
+    #[cfg(not(windows))]
     fn discover_app_bundles(home_path: &Path) -> Vec<RawBundle> {
         #[cfg(target_os = "macos")]
         let search_roots = vec![
@@ -356,23 +373,7 @@ impl ApplicationsService {
             (PathBuf::from("/System/Applications"), true),
         ];
 
-        #[cfg(windows)]
-        {
-            let _ = home_path;
-            return crate::services::windows::installed_programs()
-                .into_iter()
-                .map(|program| RawBundle {
-                    is_system: false,
-                    name: program.name,
-                    bundle_id: program.publisher,
-                    version: program.version,
-                    app_path: program.folder.unwrap_or_default(),
-                    reported_bytes: program.reported_bytes,
-                })
-                .collect();
-        }
-
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(target_os = "macos"))]
         let search_roots: Vec<(PathBuf, bool)> = {
             let _ = home_path;
             Vec::new()
@@ -512,6 +513,7 @@ impl ApplicationsService {
             .collect()
     }
 
+    #[cfg_attr(windows, allow(dead_code))]
     fn parse_info_plist(plist_path: &Path) -> HashMap<String, String> {
         let mut map = HashMap::new();
         let Ok(bytes) = fs::read(plist_path) else {
@@ -552,6 +554,7 @@ impl ApplicationsService {
         map
     }
 
+    #[cfg_attr(windows, allow(dead_code))]
     fn extract_xml_plist_string(xml: &str, key: &str) -> Option<String> {
         let needle = format!("<key>{}</key>", key);
         let pos = xml.find(&needle)?;

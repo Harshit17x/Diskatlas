@@ -1,7 +1,7 @@
 import React from 'react';
 import { useCleanupStore } from '../../stores/cleanupStore';
 import { formatBytes, countOf } from '../../utils/formatters';
-import { isAndroid } from '../../utils/platform';
+import { BIN } from '../../utils/platform';
 import { CheckCircle2, AlertTriangle, X, ShieldAlert } from 'lucide-react';
 
 export const CleanupResultsBanner: React.FC = () => {
@@ -10,14 +10,14 @@ export const CleanupResultsBanner: React.FC = () => {
   if (!executionResponse) return null;
 
   const { successfulCount, failedCount, bytesReclaimed, results } = executionResponse;
-  const inAppTrash = isAndroid && results.some((r) => r.cleanupMethod === 'recycle_bin' && r.status === 'success');
+  const inBin = results.some((r) => r.cleanupMethod === 'recycle_bin' && r.status === 'success');
   const blockedItems = results.filter((r) => r.status === 'blocked_security');
 
   return (
     <div className="p-4 bg-panel border border-border rounded shadow-lg space-y-3 animate-in fade-in duration-200">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-2.5">
-          {failedCount === 0 ? (
+          {failedCount === 0 && successfulCount > 0 ? (
             <div className="p-1.5 bg-success/20 text-success rounded-full">
               <CheckCircle2 className="w-5 h-5" />
             </div>
@@ -28,14 +28,16 @@ export const CleanupResultsBanner: React.FC = () => {
           )}
           <div>
             <h3 className="text-sm font-semibold text-primary">
-              {inAppTrash
-                ? `Moved ${formatBytes(bytesReclaimed)} to the trash`
-                : `Cleanup Completed: Reclaimed ${formatBytes(bytesReclaimed)}`}
+              {successfulCount === 0
+                ? 'Nothing was removed'
+                : inBin
+                ? `Moved ${formatBytes(bytesReclaimed)} to the ${BIN}`
+                : `Deleted ${formatBytes(bytesReclaimed)}`}
             </h3>
             <p className="text-xs text-secondary mt-0.5">
-              {countOf(successfulCount, 'item')} successfully removed
+              {countOf(successfulCount, 'item')} removed
               {failedCount > 0 && `, ${countOf(failedCount, 'item')} failed or were blocked`}
-              {inAppTrash && '. Empty the trash to free the space.'}
+              {inBin && `. Empty the ${BIN} to free the space.`}
             </p>
           </div>
         </div>

@@ -6,7 +6,7 @@ import { categoryLabel } from '../../utils/categories';
 import { Badge } from '../common/Badge';
 import { useCleanupStore } from '../../stores/cleanupStore';
 import { formatBytes, countOf } from '../../utils/formatters';
-import { isAndroid } from '../../utils/platform';
+import { BIN, isMobile } from '../../utils/platform';
 import {
   AlertTriangle,
   Trash2,
@@ -56,7 +56,7 @@ export const CleanupConfirmationModal: React.FC = () => {
   const isConfirmed = inputPhrase.trim() === PHRASE;
   const isFromPreview = pendingDirectCleanup?.source === 'preview';
   // Typing is awkward on a phone, and too much for one file that can be put back.
-  const canTickToConfirm = useRecycleBin && (isAndroid || isFromPreview);
+  const canTickToConfirm = useRecycleBin && (isMobile || isFromPreview);
 
   const handleClose = () => {
     if (executingCleanup) return;
@@ -128,7 +128,7 @@ export const CleanupConfirmationModal: React.FC = () => {
             </div>
           </div>
           <div>
-            <span className="text-2xs text-secondary tabular-nums">{isAndroid && useRecycleBin ? 'Size' : 'Space freed'}</span>
+            <span className="text-2xs text-secondary tabular-nums">{useRecycleBin ? 'Size' : 'Space freed'}</span>
             <div className="text-base font-semibold text-accent mt-0.5">
               {formatBytes(totalReclaimableBytes)}
             </div>
@@ -141,7 +141,7 @@ export const CleanupConfirmationModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <RotateCcw className="w-4 h-4 text-success" />
               <span className="text-xs font-semibold text-primary">
-                Move to Trash
+                Move to {BIN}
               </span>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
@@ -153,17 +153,16 @@ export const CleanupConfirmationModal: React.FC = () => {
                   // Agreeing to one is not agreeing to the other.
                   setInputPhrase('');
                 }}
+                aria-label={`Move to ${BIN}`}
                 className="sr-only peer"
               />
-              <div className="w-9 h-5 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-success"></div>
+              <div className="w-9 h-5 bg-border rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-success"></div>
             </label>
           </div>
           <p className="text-2xs text-secondary leading-relaxed">
             {useRecycleBin ? (
               <span className="text-success">
-                {isAndroid
-                  ? 'You can put items back from the Trash tab. The space is free once you empty it.'
-                  : 'You can put items back from the Trash.'}
+                {`You can put items back from the ${BIN}${isMobile ? ' tab' : ''}. The space is free once you empty it.`}
               </span>
             ) : (
               <span className="text-danger font-semibold">

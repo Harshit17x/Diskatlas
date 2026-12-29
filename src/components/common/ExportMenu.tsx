@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { isAndroid } from '../../utils/platform';
+import { isAndroid, isWindows } from '../../utils/platform';
 import { Download } from 'lucide-react';
 import { exportScan } from '../../utils/paths';
 import { Button } from './Button';
 
 const FORMATS = [
-  { id: 'csv', label: 'CSV', detail: isAndroid ? 'For Sheets or Excel' : 'For Excel or Numbers' },
+  { id: 'csv', label: 'CSV', detail: isAndroid ? 'For Sheets or Excel' : isWindows ? 'For Excel' : 'For Excel or Numbers' },
   { id: 'json', label: 'JSON', detail: 'For scripts' },
 ] as const;
 
