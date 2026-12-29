@@ -632,6 +632,8 @@ dependencies = [
  "tracing-subscriber",
  "trash",
  "uuid",
+ "windows 0.62.2",
+ "winreg",
 ]
 
 [[package]]

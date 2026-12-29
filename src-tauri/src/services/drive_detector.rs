@@ -117,7 +117,6 @@ mod windows_impl {
     use super::*;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use std::path::Path;
 
     // Direct Win32 FFI bindings to avoid crate version mismatches
     extern "system" {

@@ -17,7 +17,8 @@ const MAX_AUDIO_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_TEXT_BYTES: u64 = 16 * 1024;
 const MAX_ENTRIES_READ: usize = 5_000;
 const MAX_ENTRIES_SHOWN: usize = 30;
-const THUMBNAIL_PIXELS: u32 = 1200;
+/// Windows sends its pictures uncompressed, so they are smaller there.
+const THUMBNAIL_PIXELS: u32 = if cfg!(windows) { 800 } else { 1200 };
 
 pub struct PreviewService;
 
@@ -217,12 +218,7 @@ fn is_only_in_cloud(meta: &Metadata) -> bool {
 }
 
 #[cfg(windows)]
-fn is_only_in_cloud(meta: &Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
-    const OFFLINE: u32 = 0x0000_1000;
-    meta.file_attributes() & (RECALL_ON_DATA_ACCESS | OFFLINE) != 0
-}
+use crate::services::scanner::fast_walker::is_only_in_cloud;
 
 #[cfg(not(any(target_os = "macos", windows)))]
 fn is_only_in_cloud(_meta: &Metadata) -> bool {
@@ -294,7 +290,12 @@ fn run_briefly(command: &mut std::process::Command) {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "android")))]
+#[cfg(windows)]
+fn thumbnail(file: &Path, _kind: PreviewKind) -> Option<String> {
+    crate::services::windows::thumbnail(file, THUMBNAIL_PIXELS as i32).map(|bmp| data_url("image/bmp", &bmp))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "android", windows)))]
 fn thumbnail(_file: &Path, _kind: PreviewKind) -> Option<String> {
     None
 }

@@ -81,14 +81,78 @@ const PROTECTED_HOME_FOLDERS: &[&str] = &[
     "public", "applications", "appdata", "onedrive", "dropbox", ".config", ".local",
     "library/application support", "library/containers", "library/group containers",
     "library/preferences", "library/mobile documents", "library/cloudstorage",
-    "appdata/local", "appdata/roaming", "appdata/locallow",
+    "appdata/local", "appdata/roaming", "appdata/locallow", "appdata/local/temp",
+    "appdata/local/microsoft", "appdata/roaming/microsoft", "appdata/local/packages",
+    "appdata/local/programs", "onedrive/desktop", "onedrive/documents", "onedrive/pictures",
+    "saved games", "contacts", "favorites", "links", "searches",
 ];
 
 /// Credential stores: neither the folder nor anything inside it may be deleted.
 const PROTECTED_HOME_SECRETS: &[&str] = &[
     ".ssh", ".gnupg", ".aws", ".kube", "library/keychains",
     "library/application support/com.diskatlas.app",
+    "appdata/roaming/com.diskatlas.app", "appdata/local/com.diskatlas.app", "appdata/local/diskatlas",
+    "appdata/roaming/microsoft/protect", "appdata/roaming/microsoft/crypto",
+    "appdata/roaming/microsoft/credentials", "appdata/roaming/microsoft/vault",
+    "appdata/local/microsoft/credentials", "appdata/local/microsoft/vault",
+    "appdata/local/microsoft/windows/usrclass.dat",
 ];
+
+/// The only places inside the Windows folder whose contents may go.
+const CLEANABLE_WINDOWS_FOLDERS: &[&str] =
+    &["temp", "minidump", "softwaredistribution/download", "logs"];
+
+/// Rules for paths with a drive letter. `parts` are lower case, without the drive.
+fn check_windows_folders(parts: &[&str]) -> Option<&'static str> {
+    // Windows reads `folder:stream` and `folder::$DATA` as the folder itself.
+    if parts.iter().any(|part| part.contains(':')) {
+        return Some("This is not an ordinary file name");
+    }
+    match parts {
+        [] | ["users" | "program files" | "program files (x86)" | "programdata"] => {
+            Some("Top-level system folder cannot be deleted")
+        }
+        ["windows", inside @ ..] => {
+            let inside = inside.join("/");
+            let is_cleanable = CLEANABLE_WINDOWS_FOLDERS
+                .iter()
+                .any(|folder| inside.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/')));
+            (!is_cleanable).then_some("Part of Windows")
+        }
+        ["$recycle.bin" | "boot" | "efi" | "recovery" | "$winreagent" | "system volume information", ..] => {
+            Some("Windows needs this folder to start or to repair itself")
+        }
+        ["programdata", "microsoft" | "package cache", ..]
+        | ["program files" | "program files (x86)", "windowsapps" | "windows defender" | "common files"] => {
+            Some("Windows or installed programs need this folder")
+        }
+        ["users", _user, file] if file.starts_with("ntuser.") => Some("This file holds the account's settings"),
+        _ => None,
+    }
+}
+
+/// Windows has several ways to write one path. This gives the everyday one, so that every rule
+/// sees `C:\Users\x` and not `\\?\C:\Users\x` or `C:\Users\x.`, which name the same folder.
+fn everyday_windows_path(path: &str) -> std::borrow::Cow<'_, str> {
+    let unified = path.replace('/', "\\");
+    let plain = ["\\\\?\\", "\\\\.\\", "\\??\\"]
+        .iter()
+        .find_map(|prefix| unified.strip_prefix(prefix))
+        .map(|rest| match rest.get(..4) {
+            Some(unc) if unc.eq_ignore_ascii_case("unc\\") => format!("\\\\{}", &rest[4..]),
+            _ => rest.to_string(),
+        });
+    let has_drive = |p: &str| matches!(p.as_bytes(), [d, b':', ..] if d.is_ascii_alphabetic());
+    if plain.is_none() && !has_drive(&unified) {
+        return path.into();
+    }
+    let plain = plain.unwrap_or(unified);
+    let parts: Vec<&str> = plain
+        .split('\\')
+        .map(|part| if part == "." || part == ".." { part } else { part.trim_end_matches(['.', ' ']) })
+        .collect();
+    parts.join("\\").into()
+}
 
 /// Top-level containers whose contents may be cleaned but which must survive themselves.
 const PROTECTED_CONTAINERS: &[&str] = &[
@@ -156,11 +220,10 @@ fn check_user_data_roots(path: &Path) -> Option<&'static str> {
     }
 
     if is_windows {
-        let system_folder = matches!(
-            parts.as_slice(),
-            [] | ["users" | "windows" | "program files" | "program files (x86)" | "programdata"]
-        );
-        return system_folder.then_some("Top-level system folder cannot be deleted");
+        return check_windows_folders(&parts);
+    }
+    if rooted.starts_with("//") && parts.len() <= 2 {
+        return Some("A shared network folder cannot be deleted; select items inside it instead");
     }
 
     if parts.len() <= 1 {
@@ -179,6 +242,8 @@ fn check_user_data_roots(path: &Path) -> Option<&'static str> {
 }
 
 fn check_path_against_rules(path: &Path) -> (bool, Option<&'static str>) {
+    let everyday = everyday_windows_path(&path.to_string_lossy()).into_owned();
+    let path = Path::new(&everyday);
     if cfg!(target_os = "android") {
         if let Some(reason) = check_android_storage(path) {
             return (true, Some(reason));
@@ -335,7 +400,8 @@ pub fn detect_cloud_sync(path: &Path) -> (bool, Option<String>) {
             Some("Item is synchronized via Nextcloud. Deleting will propagate to your private cloud storage.".to_string())
         );
     }
-    if lower.contains("box sync") || lower.contains("box\\") || lower.contains("box/") {
+    // Whole names only: `sandbox` and `VirtualBox` have nothing to do with the Box service.
+    if lower.split(['/', '\\']).any(|name| name == "box" || name == "box sync" || name.starts_with("box-")) {
         return (
             true,
             Some("Item is inside a Box folder. Deleting will propagate to your Box enterprise storage.".to_string())
@@ -415,6 +481,18 @@ mod tests {
             "/Volumes/Backup", "/home/alex", "/var", "relative/path",
             "C:\\Users", "C:\\Users\\Alex", "C:\\Users\\Alex\\Documents", "D:\\Users\\Alex\\.ssh\\id_rsa",
             "C:\\Program Files", "D:\\",
+            // Windows itself, whatever the drive and however the path is written.
+            "C:\\Windows\\System32\\kernel32.dll", "D:\\Windows\\explorer.exe", "c:/windows/fonts/arial.ttf",
+            "C:\\Windows\\Temp", "C:\\Windows\\Temporary", "C:\\Windows.", "C:\\Windows \\System32",
+            "C:\\Windows::$INDEX_ALLOCATION", "C:\\Users\\Alex\\Documents:stream",
+            "\\\\?\\C:\\Users\\Alex\\Documents", "\\\\?\\C:\\Windows\\System32\\cmd.exe", "\\\\.\\C:\\Users\\Alex",
+            "\\\\server\\share", "\\\\?\\UNC\\server\\share\\", "C:Documents",
+            "D:\\$Recycle.Bin\\S-1-5-21", "C:\\Recovery\\WindowsRE", "C:\\Boot\\BCD",
+            "C:\\ProgramData\\Microsoft\\Windows Defender", "C:\\ProgramData\\Package Cache",
+            "C:\\Program Files\\WindowsApps", "C:\\Users\\Alex\\NTUSER.DAT", "C:\\Users\\Alex\\AppData\\Local",
+            "C:\\Users\\Alex\\AppData\\Local\\Temp", "C:\\Users\\Alex\\OneDrive\\Documents",
+            "C:\\Users\\Alex\\AppData\\Roaming\\com.diskatlas.app\\diskatlas.db",
+            "C:\\Users\\Alex\\AppData\\Roaming\\Microsoft\\Protect\\x",
         ] {
             assert!(validate_path_safety(blocked).is_err(), "{blocked} must be protected");
         }
@@ -423,6 +501,10 @@ mod tests {
             "/Users/alex/Library/Developer/Xcode/DerivedData", "/Users/alex/code/app/node_modules",
             "/Users/alex/.npm/_cacache", "/Applications/Example.app", "/Volumes/Backup/old.iso",
             "C:\\Users\\Alex\\Downloads\\setup.exe", "C:\\Projects\\app\\target",
+            "C:\\Windows\\Temp\\old.log", "C:\\Windows\\SoftwareDistribution\\Download\\abc", "C:\\Windows.old",
+            "C:\\Users\\Alex\\AppData\\Local\\Temp\\x.tmp", "\\\\server\\share\\old.iso",
+            "\\\\?\\C:\\Users\\Alex\\Downloads\\setup.exe", "C:\\Program Files\\Old Game",
+            "C:\\Users\\Alex\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache",
         ] {
             assert_eq!(validate_path_safety(allowed).err(), None, "{allowed} must stay cleanable");
         }
@@ -474,6 +556,10 @@ mod tests {
 
         let (is_cloud_gdrive, _) = detect_cloud_sync(Path::new("D:\\Google Drive\\Backups\\archive.bak"));
         assert!(is_cloud_gdrive);
+
+        assert!(detect_cloud_sync(Path::new("/Users/user/Library/CloudStorage/Box-Box/a.zip")).0);
+        assert!(!detect_cloud_sync(Path::new("/Users/user/sandbox/a.zip")).0);
+        assert!(!detect_cloud_sync(Path::new("C:\\VirtualBox\\disk.vdi")).0);
 
         let (is_not_cloud, _) = detect_cloud_sync(Path::new("C:\\Users\\User\\Downloads\\local_file.iso"));
         assert!(!is_not_cloud);

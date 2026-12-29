@@ -9,6 +9,7 @@ use crate::models::cleanup::{QuickSweepGroupTotal, QuickSweepItem, QuickSweepRep
 use crate::models::intelligence::{RecommendationGroup, RiskLevel};
 use crate::services::applications::ApplicationsService;
 use crate::services::cleanup::safeguards;
+use crate::services::home::{home_dir, join, BIN};
 use crate::services::scanner::fast_walker::{effective_file_size, measure_dir_parallel};
 
 pub struct QuickSweepService;
@@ -26,6 +27,8 @@ struct SweepTargetSpec {
     recommended_action: String,
     min_bytes: u64,
     default_selected: bool,
+    /// Set for build output: how safe it is depends on when the project last changed.
+    is_build_output: bool,
 }
 
 impl QuickSweepService {
@@ -34,10 +37,7 @@ impl QuickSweepService {
     /// Never deletes anything automatically; items must pass through explicit cleanup confirmation.
     pub fn run_quick_sweep() -> Result<QuickSweepReport> {
         let started = Instant::now();
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .unwrap_or_else(|_| ".".to_string());
-        let home_path = PathBuf::from(&home);
+        let home_path = home_dir().unwrap_or_else(|| PathBuf::from("."));
         let now_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -48,7 +48,7 @@ impl QuickSweepService {
         Self::collect_dev_cache_targets(&home_path, &mut specs);
         Self::collect_browser_cache_targets(&home_path, &mut specs);
         Self::collect_system_and_app_cache_targets(&home_path, &mut specs);
-        Self::collect_stale_project_build_targets(&home_path, now_secs, &mut specs);
+        Self::collect_stale_project_build_targets(&home_path, &mut specs);
 
         // Deduplicate target specs by path
         let mut seen_paths = std::collections::HashSet::new();
@@ -76,12 +76,15 @@ impl QuickSweepService {
                                     .latest_modified
                                     .map(|m| ((now_secs - m).max(0)) / 86_400)
                                     .unwrap_or(0);
-                                let item = Self::build_item(
+                                let mut item = Self::build_item(
                                     spec,
                                     stats.size_bytes,
                                     stats.file_count,
                                     age_days,
                                 );
+                                if spec.is_build_output {
+                                    Self::rate_build_output(&mut item);
+                                }
                                 local.push(item);
                             }
                             local
@@ -103,8 +106,9 @@ impl QuickSweepService {
 
         let mut items = measured_items;
         items.extend(download_items);
+        let listed: std::collections::HashSet<String> = items.iter().map(|i| i.path.clone()).collect();
 
-        for l in leftover_items {
+        for l in leftover_items.into_iter().filter(|l| !listed.contains(&l.path)) {
             let path_obj = Path::new(&l.path);
             let exists_on_disk = path_obj.exists();
             let (is_cloud, cloud_warning) = safeguards::detect_cloud_sync(path_obj);
@@ -119,11 +123,8 @@ impl QuickSweepService {
                 sweep_group: "app_leftovers".to_string(),
                 group_label: "Orphaned App Leftovers".to_string(),
                 category: "temporary".to_string(),
-                rec_group: if l.is_cache_safe {
-                    RecommendationGroup::SafeToReview
-                } else {
-                    RecommendationGroup::ReviewRequired
-                },
+                // The app may be installed somewhere DiskAtlas does not look.
+                rec_group: RecommendationGroup::ReviewRequired,
                 risk_level: if l.is_cache_safe {
                     RiskLevel::Low
                 } else {
@@ -131,10 +132,8 @@ impl QuickSweepService {
                 },
                 reason: l.reason,
                 expected_consequences:
-                    "Residual cache/container for an app not found in /Applications. Moves safely to Trash."
-                        .to_string(),
-                recommended_action: "Verify you no longer use this app before moving its leftover data to Trash."
-                    .to_string(),
+                    format!("Residual cache/container for an app not found in /Applications. Moves safely to the {BIN}."),
+                recommended_action: format!("Verify you no longer use this app before moving its leftover data to the {BIN}."),
                 age_days: 0,
                 is_cloud_synced: is_cloud,
                 cloud_warning,
@@ -220,7 +219,7 @@ impl QuickSweepService {
         // Individual Xcode DerivedData projects
         #[cfg(target_os = "macos")]
         {
-            let derived = home_path.join("Library/Developer/Xcode/DerivedData");
+            let derived = join(home_path, "Library/Developer/Xcode/DerivedData");
             if let Ok(entries) = fs::read_dir(&derived) {
                 for entry in entries.flatten() {
                     let p = entry.path();
@@ -240,10 +239,10 @@ impl QuickSweepService {
                                 expected_consequences:
                                     "Xcode rebuilds derived products automatically on next project build."
                                         .to_string(),
-                                recommended_action: "Move to Trash to reclaim Xcode build cache space."
-                                    .to_string(),
+                                recommended_action: format!("Move to the {BIN} to reclaim Xcode build cache space."),
                                 min_bytes: 10 * 1024 * 1024,
                                 default_selected: true,
+                                is_build_output: false,
                             });
                         }
                     }
@@ -255,77 +254,84 @@ impl QuickSweepService {
             #[cfg(target_os = "macos")]
             (
                 "Homebrew Downloads Cache",
-                home_path.join("Library/Caches/Homebrew"),
+                join(home_path, "Library/Caches/Homebrew"),
                 "Cached Homebrew bottle archives and source tarballs already installed.",
                 true,
             ),
             #[cfg(target_os = "macos")]
             (
                 "Xcode CoreSimulator Caches",
-                home_path.join("Library/Developer/CoreSimulator/Caches"),
+                join(home_path, "Library/Developer/CoreSimulator/Caches"),
                 "Simulator runtime dyld and image caches.",
                 true,
             ),
             #[cfg(target_os = "macos")]
             (
                 "CocoaPods Cache",
-                home_path.join("Library/Caches/CocoaPods"),
+                join(home_path, "Library/Caches/CocoaPods"),
                 "Downloaded CocoaPods pod archives.",
                 true,
             ),
             (
                 "npm Global Cache",
-                home_path.join(".npm"),
+                if cfg!(windows) { join(home_path, "AppData/Local/npm-cache") } else { home_path.join(".npm") },
                 "Cached npm registry tarballs; re-downloaded automatically when needed.",
                 true,
             ),
             #[cfg(target_os = "macos")]
             (
                 "pnpm Content-Addressable Store",
-                home_path.join("Library/pnpm/store"),
+                join(home_path, "Library/pnpm/store"),
                 "Shared pnpm package store; unused packages can be reclaimed cleanly.",
                 false,
             ),
-            #[cfg(target_os = "macos")]
+            #[cfg(windows)]
+            (
+                "NuGet Package Cache",
+                join(home_path, ".nuget/packages"),
+                "Downloaded .NET packages.",
+                false,
+            ),
+            #[cfg(any(target_os = "macos", windows))]
             (
                 "Yarn Global Cache",
-                home_path.join("Library/Caches/Yarn"),
+                join(home_path, if cfg!(windows) { "AppData/Local/Yarn/Cache" } else { "Library/Caches/Yarn" }),
                 "Cached Yarn package archives.",
                 true,
             ),
             (
                 "Bun Install Cache",
-                home_path.join(".bun/install/cache"),
+                join(home_path, ".bun/install/cache"),
                 "Cached Bun package tarballs.",
                 true,
             ),
             (
                 "Cargo Registry Download Cache",
-                home_path.join(".cargo/registry/cache"),
+                join(home_path, ".cargo/registry/cache"),
                 "Compressed Rust crate `.crate` archives downloaded by Cargo.",
                 true,
             ),
             (
                 "pip Package Cache",
-                home_path.join(".cache/pip"),
+                join(home_path, if cfg!(windows) { "AppData/Local/pip/Cache" } else { ".cache/pip" }),
                 "Python pip wheel and HTTP download cache.",
                 true,
             ),
             (
                 "uv Package Cache",
-                home_path.join(".cache/uv"),
+                join(home_path, if cfg!(windows) { "AppData/Local/uv/cache" } else { ".cache/uv" }),
                 "Python uv wheel and package download cache.",
                 true,
             ),
             (
                 "Gradle Build Cache",
-                home_path.join(".gradle/caches"),
+                join(home_path, ".gradle/caches"),
                 "Cached Java/Android Gradle dependency artifacts and daemon caches.",
                 false,
             ),
             (
                 "Maven Local Repository",
-                home_path.join(".m2/repository"),
+                join(home_path, ".m2/repository"),
                 "Downloaded Java Maven dependency jars.",
                 false,
             ),
@@ -352,10 +358,10 @@ impl QuickSweepService {
                 expected_consequences:
                     "Package manager re-downloads dependencies if needed by future offline builds."
                         .to_string(),
-                recommended_action: "Safe to move to Trash when not offline-developing."
-                    .to_string(),
+                recommended_action: format!("Safe to move to the {BIN} when not offline-developing."),
                 min_bytes: 5 * 1024 * 1024,
                 default_selected: safe_default,
+                is_build_output: false,
             });
         }
     }
@@ -366,31 +372,34 @@ impl QuickSweepService {
         let browser_caches = vec![
             (
                 "Google Chrome Cache",
-                home_path.join("Library/Caches/Google/Chrome"),
+                join(home_path, "Library/Caches/Google/Chrome"),
             ),
             (
                 "Microsoft Edge Cache",
-                home_path.join("Library/Caches/Microsoft Edge"),
+                join(home_path, "Library/Caches/Microsoft Edge"),
             ),
             (
                 "Brave Browser Cache",
-                home_path.join("Library/Caches/BraveSoftware/Brave-Browser"),
+                join(home_path, "Library/Caches/BraveSoftware/Brave-Browser"),
             ),
             (
                 "Arc Browser Cache",
-                home_path.join("Library/Caches/company.thebrowser.Browser"),
+                join(home_path, "Library/Caches/company.thebrowser.Browser"),
             ),
             (
                 "Mozilla Firefox Cache",
-                home_path.join("Library/Caches/Firefox"),
+                join(home_path, "Library/Caches/Firefox"),
             ),
             (
                 "Safari Cache",
-                home_path.join("Library/Caches/com.apple.Safari"),
+                join(home_path, "Library/Caches/com.apple.Safari"),
             ),
         ];
 
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        let browser_caches = Self::windows_browser_caches(&join(home_path, "AppData/Local"));
+
+        #[cfg(not(any(target_os = "macos", windows)))]
         let browser_caches: Vec<(&str, PathBuf)> = {
             let _ = home_path;
             Vec::new()
@@ -409,9 +418,81 @@ impl QuickSweepService {
                     .to_string(),
                 expected_consequences: "Sites re-fetch cached assets cleanly on next load."
                     .to_string(),
-                recommended_action: "Move browser cache folder to Trash.".to_string(),
+                recommended_action: format!("Move browser cache folder to the {BIN}."),
                 min_bytes: 2 * 1024 * 1024,
                 default_selected: true,
+                is_build_output: false,
+            });
+        }
+    }
+
+    /// Every profile keeps its caches in folders of their own, beside the data that must stay.
+    #[cfg(any(windows, test))]
+    fn windows_browser_caches(local: &Path) -> Vec<(&'static str, PathBuf)> {
+        let profiles = |folder: &str| {
+            fs::read_dir(join(local, folder))
+                .into_iter()
+                .flat_map(|entries| entries.flatten())
+                .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+                .map(|entry| entry.path())
+                .collect::<Vec<_>>()
+        };
+        let mut found = Vec::new();
+        for (name, folder) in [
+            ("Google Chrome Cache", "Google/Chrome/User Data"),
+            ("Microsoft Edge Cache", "Microsoft/Edge/User Data"),
+            ("Brave Browser Cache", "BraveSoftware/Brave-Browser/User Data"),
+        ] {
+            for profile in profiles(folder) {
+                let is_profile = profile
+                    .file_name()
+                    .map(|n| n.to_string_lossy())
+                    .is_some_and(|n| n == "Default" || n.starts_with("Profile "));
+                if is_profile {
+                    found.extend(["Cache", "Code Cache", "GPUCache"].map(|cache| (name, profile.join(cache))));
+                }
+            }
+        }
+        for profile in profiles("Mozilla/Firefox/Profiles") {
+            found.push(("Mozilla Firefox Cache", profile.join("cache2")));
+        }
+        found
+    }
+
+    /// Temporary files nobody touched for a while, crash dumps and web caches of Windows.
+    #[cfg(windows)]
+    fn collect_windows_temp_targets(local: &Path, specs: &mut Vec<SweepTargetSpec>) {
+        const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(3 * 86_400);
+        let mut targets: Vec<(PathBuf, String)> = fs::read_dir(local.join("Temp"))
+            .into_iter()
+            .flat_map(|entries| entries.flatten())
+            .filter(|entry| {
+                // Installers and open programs still use the recent ones.
+                entry
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .is_ok_and(|time| time.elapsed().is_ok_and(|age| age > UNUSED_FOR))
+            })
+            .map(|entry| (entry.path(), format!("Temporary: {}", entry.file_name().to_string_lossy())))
+            .collect();
+        targets.push((local.join("CrashDumps"), "Crash dumps".into()));
+        targets.push((join(local, "Microsoft/Windows/INetCache"), "Windows web cache".into()));
+        targets.push((local.join("D3DSCache"), "Graphics shader cache".into()));
+        for (path, name) in targets {
+            specs.push(SweepTargetSpec {
+                path,
+                name,
+                sweep_group: "caches",
+                group_label: "App Caches & Logs",
+                category: "temporary",
+                rec_group: RecommendationGroup::SafeToReview,
+                risk_level: RiskLevel::Low,
+                reason: "Temporary data that Windows and its programs make again.".to_string(),
+                expected_consequences: "Programs recreate what they still need.".to_string(),
+                recommended_action: format!("Move to the {BIN}. Files in use stay where they are."),
+                min_bytes: 2 * 1024 * 1024,
+                default_selected: false,
+                is_build_output: false,
             });
         }
     }
@@ -419,7 +500,7 @@ impl QuickSweepService {
     fn collect_system_and_app_cache_targets(home_path: &Path, specs: &mut Vec<SweepTargetSpec>) {
         #[cfg(target_os = "macos")]
         {
-            let caches_dir = home_path.join("Library/Caches");
+            let caches_dir = join(home_path, "Library/Caches");
             if let Ok(entries) = fs::read_dir(&caches_dir) {
                 for entry in entries.flatten() {
                     let p = entry.path();
@@ -454,14 +535,15 @@ impl QuickSweepService {
                         expected_consequences:
                             "Applications regenerate temporary cache files as needed without losing user settings."
                                 .to_string(),
-                        recommended_action: "Move application cache to Trash.".to_string(),
+                        recommended_action: format!("Move application cache to the {BIN}."),
                         min_bytes: 5 * 1024 * 1024,
                         default_selected: false,
+                        is_build_output: false,
                     });
                 }
             }
 
-            let logs_dir = home_path.join("Library/Logs");
+            let logs_dir = join(home_path, "Library/Logs");
             if let Ok(entries) = fs::read_dir(&logs_dir) {
                 for entry in entries.flatten() {
                     let p = entry.path();
@@ -481,13 +563,16 @@ impl QuickSweepService {
                         expected_consequences:
                             "Diagnostic history is cleared while apps keep running normally."
                                 .to_string(),
-                        recommended_action: "Move old logs to Trash.".to_string(),
+                        recommended_action: format!("Move old logs to the {BIN}."),
                         min_bytes: 2 * 1024 * 1024,
                         default_selected: true,
+                        is_build_output: false,
                     });
                 }
             }
         }
+        #[cfg(windows)]
+        Self::collect_windows_temp_targets(&join(home_path, "AppData/Local"), specs);
         #[cfg(not(target_os = "macos"))]
         {
             let local_cache = home_path.join(".cache");
@@ -508,18 +593,51 @@ impl QuickSweepService {
                         risk_level: RiskLevel::Low,
                         reason: "User cache folder in ~/.cache.".to_string(),
                         expected_consequences: "Apps recreate caches automatically.".to_string(),
-                        recommended_action: "Move cache folder to Trash.".to_string(),
+                        recommended_action: format!("Move cache folder to the {BIN}."),
                         min_bytes: 5 * 1024 * 1024,
                         default_selected: false,
+                        is_build_output: false,
                     });
                 }
             }
         }
     }
 
+    /// The name alone says little: people also call ordinary folders `build` or `dist`. The project
+    /// file beside it, or the marker inside it, shows that a tool can make the folder again.
+    fn is_build_output(project: &Path, folder: &Path, name: &str) -> bool {
+        let markers: &[&str] = match name {
+            "node_modules" => &["package.json"],
+            "target" => &["Cargo.toml", "pom.xml", "build.sbt"],
+            "dist" => &["package.json", "pyproject.toml", "setup.py"],
+            "build" => &[
+                "build.gradle", "build.gradle.kts", "CMakeLists.txt", "package.json", "pubspec.yaml",
+                "pyproject.toml", "setup.py",
+            ],
+            ".venv" => return folder.join("pyvenv.cfg").is_file(),
+            _ => return false,
+        };
+        markers.iter().any(|marker| project.join(marker).is_file())
+    }
+
+    /// `age_days` counts from the newest file anywhere inside, not from the folder itself.
+    fn rate_build_output(item: &mut QuickSweepItem) {
+        const OLD_AFTER_DAYS: i64 = 45;
+        if item.age_days >= OLD_AFTER_DAYS {
+            item.reason = format!("Build output or dependencies, unchanged for {} days.", item.age_days);
+            if !item.is_blocked {
+                item.rec_group = RecommendationGroup::SafeToReview;
+            }
+            if !item.path.ends_with("node_modules") {
+                item.risk_level = RiskLevel::Low;
+            }
+        } else {
+            item.reason = "Build output or dependencies of a project you used recently.".to_string();
+        }
+    }
+
     fn collect_stale_project_build_targets(
         home_path: &Path,
-        now_secs: i64,
         specs: &mut Vec<SweepTargetSpec>,
     ) {
         let roots = [
@@ -556,45 +674,27 @@ impl QuickSweepService {
                 if meta.file_type().is_symlink() || !meta.is_dir() {
                     continue;
                 }
-                if matches!(name.as_str(), "node_modules" | "target" | ".venv" | "build" | "dist") {
-                    let mod_secs = meta
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs() as i64))
-                        .unwrap_or(now_secs);
-                    let age_days = ((now_secs - mod_secs).max(0)) / 86_400;
+                if Self::is_build_output(&dir, &p, &name) {
                     let project_name = dir
                         .file_name()
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| dir.to_string_lossy().to_string());
-                    let is_stale = age_days >= 45;
                     specs.push(SweepTargetSpec {
                         path: p,
                         name: format!("{} / {}", project_name, name),
                         sweep_group: "dev_caches",
                         group_label: "Developer & Build Caches",
                         category: "developer",
-                        rec_group: if is_stale {
-                            RecommendationGroup::SafeToReview
-                        } else {
-                            RecommendationGroup::ReviewRequired
-                        },
-                        risk_level: if is_stale && name != "node_modules" {
-                            RiskLevel::Low
-                        } else {
-                            RiskLevel::Moderate
-                        },
-                        reason: if is_stale {
-                            format!("Project build/dependency folder untouched for {} days.", age_days)
-                        } else {
-                            format!("Active project build/dependency directory ({}).", name)
-                        },
+                        rec_group: RecommendationGroup::ReviewRequired,
+                        risk_level: RiskLevel::Moderate,
+                        reason: String::new(),
                         expected_consequences:
                             "Source code stays intact; rebuild or run package install before running that project."
                                 .to_string(),
-                        recommended_action: "Move stale build output or dependencies to Trash.".to_string(),
+                        recommended_action: format!("Move old build output or dependencies to the {BIN}."),
                         min_bytes: 50 * 1024 * 1024,
                         default_selected: false,
+                        is_build_output: true,
                     });
                     continue;
                 }
@@ -669,11 +769,11 @@ impl QuickSweepService {
                     format!("Large .{} archive in Downloads, unchanged for {} days.", ext, age_days)
                 },
                 expected_consequences: if is_installer {
-                    "Installed applications keep working; the installer moves to Trash.".to_string()
+                    format!("Installed applications keep working; the installer moves to the {BIN}.")
                 } else {
-                    "This archive may be the only copy of its contents. It moves to Trash.".to_string()
+                    format!("This archive may be the only copy of its contents. It moves to the {BIN}.")
                 },
-                recommended_action: "Move unneeded installer or archive to Trash.".to_string(),
+                recommended_action: format!("Move unneeded installer or archive to the {BIN}."),
                 age_days,
                 is_cloud_synced: is_cloud,
                 cloud_warning,
@@ -684,5 +784,46 @@ impl QuickSweepService {
             });
         }
         items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("diskatlas_sweep_{name}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn only_folders_a_tool_can_make_again_are_build_output() {
+        let dir = temp_dir("build");
+        for name in ["build", "dist", "node_modules", "target", ".venv"] {
+            assert!(!QuickSweepService::is_build_output(&dir, &dir.join(name), name), "{name}");
+        }
+        fs::write(dir.join("package.json"), "{}").unwrap();
+        assert!(QuickSweepService::is_build_output(&dir, &dir.join("node_modules"), "node_modules"));
+        assert!(!QuickSweepService::is_build_output(&dir, &dir.join("target"), "target"));
+        assert!(!QuickSweepService::is_build_output(&dir, &dir.join("photos"), "photos"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn windows_browser_caches_leave_profiles_alone() {
+        let dir = temp_dir("browser");
+        for folder in ["Google/Chrome/User Data/Default", "Google/Chrome/User Data/Profile 2",
+            "Google/Chrome/User Data/Crashpad", "Mozilla/Firefox/Profiles/x.default"] {
+            fs::create_dir_all(join(&dir, folder)).unwrap();
+        }
+        let found = QuickSweepService::windows_browser_caches(&dir);
+        assert_eq!(found.len(), 7);
+        for (_, path) in &found {
+            let last = path.file_name().unwrap().to_string_lossy().to_lowercase();
+            assert!(last.contains("cache"), "{}", path.display());
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

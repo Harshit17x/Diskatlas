@@ -4,23 +4,18 @@ use tracing::{debug, info};
 
 use crate::error::Result;
 use crate::models::scan::{ScanFilePage, ScanProgress};
+use crate::services::home::home_dir;
 use crate::services::scanner::ScanManager;
 use crate::storage::DbPool;
 
 fn expand_tilde_path(path: &str) -> PathBuf {
-    let home_opt = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok();
-    if path == "~" {
-        home_opt.map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
-    } else if path.starts_with("~/") || path.starts_with("~\\") {
-        if let Some(home) = home_opt {
-            PathBuf::from(home).join(&path[2..])
-        } else {
-            PathBuf::from(path)
-        }
-    } else {
-        PathBuf::from(path)
+    let inside = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"));
+    match (home_dir(), inside) {
+        (Some(home), Some(inside)) => home.join(inside),
+        (Some(home), None) if path == "~" => home,
+        // On Windows `C:` alone means the current folder of that drive, not the drive.
+        _ if cfg!(windows) && path.len() == 2 && path.ends_with(':') => PathBuf::from(format!("{path}\\")),
+        _ => PathBuf::from(path),
     }
 }
 

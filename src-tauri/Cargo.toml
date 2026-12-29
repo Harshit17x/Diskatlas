@@ -39,6 +39,16 @@ trash = "5"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "bitflags", "NSObject", "NSProcessInfo", "NSString"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
+winreg = "0.56"
+
 [profile.release]
 opt-level = 3
 lto = true

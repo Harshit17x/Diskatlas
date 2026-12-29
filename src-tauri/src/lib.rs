@@ -3,10 +3,12 @@ pub mod error;
 pub mod models;
 pub mod services;
 pub mod storage;
-#[cfg(desktop)]
+// Reads single key presses from the terminal, which only works on macOS and Linux so far.
+#[cfg(all(desktop, unix))]
 pub mod tui;
 
 use std::path::PathBuf;
+
 use tauri::Manager;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
@@ -174,7 +176,7 @@ pub fn run() {
         .expect("error while running DiskAtlas desktop application");
 }
 
-#[cfg(desktop)]
+#[cfg(all(desktop, unix))]
 pub fn run_tui(target_path: Option<PathBuf>) {
     tui::launch_tui(target_path);
 }

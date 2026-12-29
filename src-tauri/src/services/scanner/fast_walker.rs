@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use std::collections::HashSet;
 use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ pub fn effective_file_size(meta: &Metadata) -> (u64, Option<u64>) {
     #[cfg(not(unix))]
     let allocated = {
         let cluster_size = 4096u64;
-        Some(((raw_len + cluster_size - 1) / cluster_size) * cluster_size)
+        Some(if is_only_in_cloud(meta) { 0 } else { raw_len.div_ceil(cluster_size) * cluster_size })
     };
 
     let size = if let Some(alloc) = allocated {
@@ -40,6 +41,15 @@ pub fn effective_file_size(meta: &Metadata) -> (u64, Option<u64>) {
     };
 
     (size, allocated)
+}
+
+/// OneDrive and similar services list files whose contents are not on this computer.
+#[cfg(windows)]
+pub fn is_only_in_cloud(meta: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+    const OFFLINE: u32 = 0x0000_1000;
+    meta.file_attributes() & (RECALL_ON_DATA_ACCESS | OFFLINE) != 0
 }
 
 pub fn metadata_timestamps(meta: &Metadata) -> (Option<i64>, Option<i64>) {
@@ -161,7 +171,8 @@ pub fn measure_dir_parallel_with_cancel(root: &Path, cancel_flag: Option<&Atomic
                     if let Ok(entries) = fs::read_dir(&current_dir) {
                         for entry in entries.flatten() {
                             let entry_path = entry.path();
-                            let Ok(entry_meta) = fs::symlink_metadata(&entry_path) else {
+                            // Does not follow links. Windows already has the answer from listing the folder.
+                            let Ok(entry_meta) = entry.metadata() else {
                                 continue;
                             };
                             if entry_meta.file_type().is_symlink() {

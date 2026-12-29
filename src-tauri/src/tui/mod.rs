@@ -72,8 +72,7 @@ pub struct RawTerminalGuard;
 impl RawTerminalGuard {
     pub fn enter() -> Self {
         // Switch terminal to raw mode and hide cursor
-        #[cfg(unix)]
-        {
+                {
             let _ = std::process::Command::new("stty")
                 .args(["raw", "-echo"])
                 .status();
@@ -89,8 +88,7 @@ impl Drop for RawTerminalGuard {
         // Restore terminal to cooked mode and show cursor
         print!("\x1b[?25h\x1b[u\x1b[0m\r\n");
         let _ = io::stdout().flush();
-        #[cfg(unix)]
-        {
+                {
             let _ = std::process::Command::new("stty")
                 .args(["-raw", "echo"])
                 .status();
@@ -150,16 +148,14 @@ fn scan_child_path(
     cancel_flag: &Arc<AtomicBool>,
     state: &Arc<Mutex<TuiScanState>>,
 ) -> (u64, u64) {
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
+        use std::os::unix::fs::MetadataExt;
 
     let mut total_bytes = 0u64;
     let mut total_files = 0u64;
     let mut visited_dirs: HashSet<(u64, u64)> = HashSet::new();
     let mut seen_inodes: HashSet<(u64, u64)> = HashSet::new();
 
-    #[cfg(unix)]
-    if let Ok(root_meta) = std::fs::symlink_metadata(path) {
+        if let Ok(root_meta) = std::fs::symlink_metadata(path) {
         visited_dirs.insert((root_meta.dev(), root_meta.ino()));
     }
 
@@ -202,22 +198,18 @@ fn scan_child_path(
             }
 
             if meta.is_dir() {
-                #[cfg(unix)]
-                if !visited_dirs.insert((meta.dev(), meta.ino())) {
+                                if !visited_dirs.insert((meta.dev(), meta.ino())) {
                     continue;
                 }
                 // Skip virtual firmlinks and heavy container mirrors
                 let p_str = entry_path.to_string_lossy();
-                if p_str.starts_with("/System/Volumes")
-                    || p_str.contains("/Library/Containers/") && p_str.contains("/Data/")
-                {
+                if p_str.starts_with("/System/Volumes") {
                     continue;
                 }
                 stack.push(entry_path);
             } else if meta.is_file() {
                 let mut counted_size = meta.len();
-                #[cfg(unix)]
-                if meta.nlink() > 1 && !seen_inodes.insert((meta.dev(), meta.ino())) {
+                                if meta.nlink() > 1 && !seen_inodes.insert((meta.dev(), meta.ino())) {
                     counted_size = 0;
                 }
                 total_bytes += counted_size;
@@ -317,10 +309,7 @@ pub fn run_directory_analysis(
 
 pub fn launch_tui(initial_path: Option<PathBuf>) {
     let resolved_path = initial_path.unwrap_or_else(|| {
-        std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("."))
+        crate::services::home::home_dir().unwrap_or_else(|| PathBuf::from("."))
     });
 
     let _guard = RawTerminalGuard::enter();
@@ -525,7 +514,7 @@ pub fn launch_tui(initial_path: Option<PathBuf>) {
                     if let Some(reason) = is_unsafe_tui_delete(&pending.path) {
                         status_message = format!("Blocked by safety safeguards: {}", reason);
                     } else {
-                        match trash::delete(&pending.path) {
+                        match crate::services::trash_bin::move_to_trash(&pending.path) {
                             Ok(_) => {
                                 status_message = format!("Moved to Trash: {}", pending.name);
                                 cancel_flag.store(true, Ordering::SeqCst);
@@ -651,7 +640,6 @@ mod tests {
     }
 }
 
-#[cfg(unix)]
 fn poll_nonblocking_stdin(buf: &mut [u8]) -> io::Result<usize> {
     use std::os::unix::io::AsRawFd;
     let stdin_fd = io::stdin().as_raw_fd();
@@ -669,9 +657,4 @@ fn poll_nonblocking_stdin(buf: &mut [u8]) -> io::Result<usize> {
             Ok(0)
         }
     }
-}
-
-#[cfg(not(unix))]
-fn poll_nonblocking_stdin(_buf: &mut [u8]) -> io::Result<usize> {
-    Ok(0)
 }

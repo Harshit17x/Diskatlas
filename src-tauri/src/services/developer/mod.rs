@@ -1,4 +1,6 @@
 use std::collections::{HashMap, HashSet};
+#[cfg(windows)]
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -11,6 +13,7 @@ use crate::models::developer::{
     DeveloperAnalysisProfile, DeveloperEcosystemSummary, DeveloperProjectItem,
     DockerStorageInfo, GlobalToolCacheItem,
 };
+use crate::services::home::{home_dir, join};
 use crate::storage::{resolve_session_id, DbPool};
 
 pub struct DeveloperService;
@@ -615,7 +618,10 @@ impl DeveloperService {
 
     /// Safely inspects Docker engine storage metrics via supported CLI command with a bounded timeout.
     pub fn inspect_docker_storage() -> DockerStorageInfo {
-        let spawn_res = Command::new("docker")
+        let mut docker = Command::new("docker");
+        #[cfg(windows)]
+        crate::services::windows::hide_console(&mut docker);
+        let spawn_res = docker
             .args([
                 "system",
                 "df",
@@ -779,19 +785,16 @@ impl DeveloperService {
 
     /// Inspects known global package manager and tooling caches in parallel using `fast_walker`.
     pub fn inspect_global_caches() -> Vec<GlobalToolCacheItem> {
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .unwrap_or_else(|_| ".".to_string());
-        let home_path = PathBuf::from(&home);
+        let home_path = home_dir().unwrap_or_else(|| PathBuf::from("."));
 
         #[cfg(target_os = "windows")]
         let (pnpm_store, android_sdk, homebrew_cache) = (
             std::env::var("LOCALAPPDATA")
-                .map(|l| PathBuf::from(l).join("pnpm/store"))
-                .unwrap_or_else(|_| home_path.join("AppData/Local/pnpm/store")),
+                .map(|l| join(Path::new(&l), "pnpm/store"))
+                .unwrap_or_else(|_| join(&home_path, "AppData/Local/pnpm/store")),
             std::env::var("LOCALAPPDATA")
-                .map(|l| PathBuf::from(l).join("Android/Sdk"))
-                .unwrap_or_else(|_| home_path.join("AppData/Local/Android/Sdk")),
+                .map(|l| join(Path::new(&l), "Android/Sdk"))
+                .unwrap_or_else(|_| join(&home_path, "AppData/Local/Android/Sdk")),
             None::<PathBuf>,
         );
 
@@ -815,35 +818,41 @@ impl DeveloperService {
         } else if cfg!(target_os = "windows") {
             std::env::var("LOCALAPPDATA")
                 .map(PathBuf::from)
-                .unwrap_or_else(|_| home_path.join("AppData/Local"))
+                .unwrap_or_else(|_| join(&home_path, "AppData/Local"))
         } else {
             home_path.join(".cache")
         };
 
         let mut targets = vec![
-            ("Cargo Registry", home_path.join(".cargo/registry")),
-            ("Cargo Git Caches", home_path.join(".cargo/git")),
-            ("npm Global Cache", home_path.join(".npm")),
+            ("Cargo Registry", join(&home_path, ".cargo/registry")),
+            ("Cargo Git Caches", join(&home_path, ".cargo/git")),
+            (
+                "npm Global Cache",
+                if cfg!(windows) { user_cache.join("npm-cache") } else { home_path.join(".npm") },
+            ),
             ("pnpm Global Store", pnpm_store),
-            ("Yarn Global Cache", user_cache.join(if cfg!(target_os = "linux") { "yarn" } else { "Yarn" })),
-            ("pip Global Cache", user_cache.join(if cfg!(target_os = "windows") { "pip/Cache" } else { "pip" })),
-            ("uv Global Cache", home_path.join(".cache/uv")),
-            ("Maven .m2 Repository", home_path.join(".m2/repository")),
-            ("Gradle Caches", home_path.join(".gradle/caches")),
+            ("Yarn Global Cache", join(&user_cache, if cfg!(target_os = "linux") { "yarn" } else { "Yarn" })),
+            ("pip Global Cache", join(&user_cache, if cfg!(target_os = "windows") { "pip/Cache" } else { "pip" })),
+            (
+                "uv Global Cache",
+                if cfg!(windows) { join(&user_cache, "uv/cache") } else { join(&home_path, ".cache/uv") },
+            ),
+            ("Maven .m2 Repository", join(&home_path, ".m2/repository")),
+            ("Gradle Caches", join(&home_path, ".gradle/caches")),
             ("Android SDK & Emulators", android_sdk),
-            ("Xcode DerivedData", home_path.join("Library/Developer/Xcode/DerivedData")),
-            ("Swift packages", user_cache.join("org.swift.swiftpm")),
-            ("CocoaPods", user_cache.join("CocoaPods")),
-            ("Go modules", home_path.join("go/pkg/mod")),
-            ("Go build cache", user_cache.join("go-build")),
-            (".NET NuGet packages", home_path.join(".nuget/packages")),
-            ("Flutter and Dart packages", home_path.join(".pub-cache")),
-            ("Ruby gems", home_path.join(".gem")),
-            ("Bun", home_path.join(".bun/install/cache")),
-            ("Deno", user_cache.join("deno")),
-            ("Playwright browsers", user_cache.join("ms-playwright")),
-            ("Hugging Face models", home_path.join(".cache/huggingface")),
-            ("Ollama models", home_path.join(".ollama/models")),
+            ("Xcode DerivedData", join(&home_path, "Library/Developer/Xcode/DerivedData")),
+            ("Swift packages", join(&user_cache, "org.swift.swiftpm")),
+            ("CocoaPods", join(&user_cache, "CocoaPods")),
+            ("Go modules", join(&home_path, "go/pkg/mod")),
+            ("Go build cache", join(&user_cache, "go-build")),
+            (".NET NuGet packages", join(&home_path, ".nuget/packages")),
+            ("Flutter and Dart packages", join(&home_path, ".pub-cache")),
+            ("Ruby gems", join(&home_path, ".gem")),
+            ("Bun", join(&home_path, ".bun/install/cache")),
+            ("Deno", join(&user_cache, "deno")),
+            ("Playwright browsers", join(&user_cache, "ms-playwright")),
+            ("Hugging Face models", join(&home_path, ".cache/huggingface")),
+            ("Ollama models", join(&home_path, ".ollama/models")),
         ];
         if let Some(hb) = homebrew_cache {
             targets.push(("Homebrew Downloads Cache", hb));

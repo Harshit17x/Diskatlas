@@ -326,8 +326,6 @@ impl ScanEngine {
         let visited_dirs: Mutex<HashSet<(u64, u64)>> = Mutex::new(HashSet::new());
         #[cfg(unix)]
         let visited_file_inodes: Mutex<HashSet<(u64, u64)>> = Mutex::new(HashSet::new());
-        #[cfg(not(unix))]
-        let visited_dirs: Mutex<HashSet<PathBuf>> = Mutex::new(HashSet::new());
 
         // Seed work queue with root targets (macOS skips sealed SSV `/System` snapshot).
         #[cfg(target_os = "macos")]
@@ -620,12 +618,6 @@ impl ScanEngine {
                             }
                             #[cfg(not(unix))]
                             {
-                                if let Ok(canon) = fs::canonicalize(&current_dir) {
-                                    if !visited_dirs.lock().unwrap_or_else(|e| e.into_inner()).insert(canon) {
-                                        finish_task(Vec::new());
-                                        continue;
-                                    }
-                                }
                                 fs::symlink_metadata(&current_dir)
                                     .map(|m| metadata_timestamps(&m))
                                     .unwrap_or((None, None))
@@ -718,7 +710,8 @@ impl ScanEngine {
                             let entry_path = entry.path();
                             let entry_name = entry.file_name().to_string_lossy().to_string();
 
-                            let meta = match fs::symlink_metadata(&entry_path) {
+                            // Does not follow links. Windows already has the answer from listing the folder.
+                            let meta = match entry.metadata() {
                                 Ok(m) => m,
                                 Err(err) => {
                                     errors_atom.fetch_add(1, Ordering::Relaxed);
@@ -754,17 +747,15 @@ impl ScanEngine {
                                     }
                                     #[cfg(not(unix))]
                                     {
-                                        if let Ok(canon) = fs::canonicalize(&entry_path) {
-                                            if visited_dirs.lock().unwrap_or_else(|e| e.into_inner()).insert(canon) {
-                                                let (c_at, m_at) = metadata_timestamps(&meta);
-                                                pending_children.push(DirTask {
-                                                    path: entry_path,
-                                                    known_dev_ino: Some((0, 0)),
-                                                    created_at: c_at,
-                                                    modified_at: m_at,
-                                                });
-                                            }
-                                        }
+                                        // Links and junctions are skipped above, so a folder
+                                        // can only be reached once.
+                                        let (c_at, m_at) = metadata_timestamps(&meta);
+                                        pending_children.push(DirTask {
+                                            path: entry_path,
+                                            known_dev_ino: Some((0, 0)),
+                                            created_at: c_at,
+                                            modified_at: m_at,
+                                        });
                                     }
                                 }
                             } else if meta.is_file() || is_symlink {
@@ -1716,24 +1707,11 @@ impl ScanEngine {
             {
                 return true;
             }
-            // 5. App sandbox circular aliases in ~/Library/Containers/*/Data/{Desktop,Documents,Downloads,Pictures,Music,Movies}
-            //    (Prevent duplicating hundreds of gigabytes of user files)
-            if path_str.contains("/Library/Containers/") && path_str.contains("/Data/") {
-                if path_str.ends_with("/Data/Desktop") || path_str.contains("/Data/Desktop/")
-                    || path_str.ends_with("/Data/Documents") || path_str.contains("/Data/Documents/")
-                    || path_str.ends_with("/Data/Downloads") || path_str.contains("/Data/Downloads/")
-                    || path_str.ends_with("/Data/Pictures") || path_str.contains("/Data/Pictures/")
-                    || path_str.ends_with("/Data/Music") || path_str.contains("/Data/Music/")
-                    || path_str.ends_with("/Data/Movies") || path_str.contains("/Data/Movies/")
-                {
-                    return true;
-                }
-            }
-            // 6. /Volumes contains other mounted drives, network shares, DMGs, and /Volumes/Macintosh HD (loop back to /)
+            // 5. /Volumes contains other mounted drives, network shares, DMGs, and /Volumes/Macintosh HD (loop back to /)
             if path_str.starts_with("/Volumes") && !root_str.starts_with("/Volumes") {
                 return true;
             }
-            // 7. /dev contains special character and FIFO device files
+            // 6. /dev contains special character and FIFO device files
             if path_str.starts_with("/dev") || path_str.starts_with("/net") || path_str.starts_with("/home") {
                 return true;
             }
@@ -1818,7 +1796,7 @@ impl ScanEngine {
         (created, modified)
     }
 
-    fn get_attributes(name: &str, _meta: &fs::Metadata, path: &Path) -> (bool, bool) {
+    fn get_attributes(name: &str, _meta: &fs::Metadata, _path: &Path) -> (bool, bool) {
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::fs::MetadataExt;
@@ -1831,7 +1809,7 @@ impl ScanEngine {
         #[cfg(not(target_os = "windows"))]
         {
             let is_hidden = name.starts_with('.');
-            let path_str = path.to_string_lossy();
+            let path_str = _path.to_string_lossy();
             let is_system = path_str.starts_with("/System")
                 || path_str.starts_with("/Library/Apple")
                 || path_str.starts_with("/Library/Extensions")

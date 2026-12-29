@@ -30,6 +30,10 @@ struct TrashInfo {
 
 #[cfg(not(target_os = "android"))]
 pub fn move_to_trash(path: &Path) -> std::result::Result<(), String> {
+    #[cfg(windows)]
+    if !crate::services::windows::has_recycle_bin(path) {
+        return Err("This drive has no Recycle Bin, so the item could only be deleted for good".into());
+    }
     trash::delete(path).map_err(|e| e.to_string())
 }
 

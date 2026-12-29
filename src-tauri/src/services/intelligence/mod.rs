@@ -200,7 +200,11 @@ impl IntelligenceService {
                 } else {
                     (
                         format!("Large file in Downloads ({}).", name),
-                        "This may be the only copy. Once the Trash is emptied it cannot be recovered.",
+                        if cfg!(windows) {
+                            "This may be the only copy. Once the Recycle Bin is emptied it cannot be recovered."
+                        } else {
+                            "This may be the only copy. Once the Trash is emptied it cannot be recovered."
+                        },
                         "Open the file and decide whether you still need it.",
                     )
                 };

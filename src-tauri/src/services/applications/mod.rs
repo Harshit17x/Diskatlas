@@ -8,6 +8,7 @@ use crate::error::Result;
 use crate::models::cleanup::{
     AppAssociatedPath, AppLeftoverItem, ApplicationsInventoryReport, InstalledAppInfo,
 };
+use crate::services::home::home_dir;
 use crate::services::scanner::fast_walker::measure_dir_parallel;
 
 pub struct ApplicationsService;
@@ -19,6 +20,8 @@ struct RawBundle {
     version: Option<String>,
     app_path: PathBuf,
     is_system: bool,
+    /// What the installer wrote down, for programs whose folder is not known.
+    reported_bytes: u64,
 }
 
 impl ApplicationsService {
@@ -26,10 +29,7 @@ impl ApplicationsService {
     /// in parallel, and surfaces orphaned app leftovers (`mo uninstall` workflow).
     pub fn inspect_installed_applications() -> Result<ApplicationsInventoryReport> {
         let started = Instant::now();
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .unwrap_or_else(|_| ".".to_string());
-        let home_path = PathBuf::from(&home);
+        let home_path = home_dir().unwrap_or_else(|| PathBuf::from("."));
 
         let all_bundles = Self::discover_app_bundles(&home_path);
         let installed_ids: HashSet<String> = all_bundles
@@ -61,6 +61,9 @@ impl ApplicationsService {
                         chunk
                             .iter()
                             .map(|b| {
+                                if b.app_path.as_os_str().is_empty() {
+                                    return (b.reported_bytes, 0);
+                                }
                                 let st = measure_dir_parallel(&b.app_path);
                                 (st.size_bytes, st.file_count)
                             })
@@ -127,24 +130,7 @@ impl ApplicationsService {
                 if *sz == 0 {
                     continue;
                 }
-                let entry_lower = cand.entry_name.to_lowercase();
-                let entry_norm = Self::normalize_app_token(&cand.entry_name);
-
-                let matches_bid = bid_lower
-                    .as_ref()
-                    .map(|bid| {
-                        entry_lower == *bid
-                            || entry_lower.starts_with(&format!("{}.", bid))
-                            || entry_lower.contains(bid)
-                    })
-                    .unwrap_or(false);
-                let matches_name = norm_name.len() >= 4
-                    && (entry_norm == norm_name
-                        || (cand.kind != "launch_agent"
-                            && cand.kind != "preferences"
-                            && entry_norm.contains(&norm_name)));
-
-                if matches_bid || matches_name {
+                if Self::belongs_to_app(&cand.entry_name, bid_lower.as_deref(), &norm_name, &installed_ids) {
                     matched_lib_indices.insert(l_idx);
                     support_bytes = support_bytes.saturating_add(*sz);
                     if cand.is_cache_safe {
@@ -207,10 +193,7 @@ impl ApplicationsService {
 
     /// Lightweight helper reused by Quick Sweep to surface orphaned app cache/container leftovers.
     pub fn find_app_leftovers() -> Vec<AppLeftoverItem> {
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .unwrap_or_else(|_| ".".to_string());
-        let home_path = PathBuf::from(&home);
+        let home_path = home_dir().unwrap_or_else(|| PathBuf::from("."));
 
         let all_bundles = Self::discover_app_bundles(&home_path);
         let installed_ids: HashSet<String> = all_bundles
@@ -345,7 +328,7 @@ impl ApplicationsService {
                 file_count: *file_count,
                 is_cache_safe: cand.is_cache_safe,
                 reason: format!(
-                    "Residual {} directory matching no installed application bundle in /Applications or ~/Applications.",
+                    "Residual {} directory that belongs to none of the apps in /Applications or ~/Applications.",
                     cand.kind.replace('_', " ")
                 ),
             });
@@ -369,13 +352,27 @@ impl ApplicationsService {
         #[cfg(target_os = "macos")]
         let search_roots = vec![
             (PathBuf::from("/Applications"), false),
-            (PathBuf::from("/Applications/Utilities"), false),
             (home_path.join("Applications"), false),
             (PathBuf::from("/System/Applications"), true),
-            (PathBuf::from("/System/Applications/Utilities"), true),
         ];
 
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            let _ = home_path;
+            return crate::services::windows::installed_programs()
+                .into_iter()
+                .map(|program| RawBundle {
+                    is_system: false,
+                    name: program.name,
+                    bundle_id: program.publisher,
+                    version: program.version,
+                    app_path: program.folder.unwrap_or_default(),
+                    reported_bytes: program.reported_bytes,
+                })
+                .collect();
+        }
+
+        #[cfg(not(any(target_os = "macos", windows)))]
         let search_roots: Vec<(PathBuf, bool)> = {
             let _ = home_path;
             Vec::new()
@@ -384,13 +381,20 @@ impl ApplicationsService {
         let mut seen_paths = HashSet::new();
         let mut bundles = Vec::new();
 
-        for (root, is_sys) in search_roots {
-            let Ok(entries) = fs::read_dir(&root) else {
+        // Setapp, Adobe and others keep their apps in folders of their own.
+        const MAX_DEPTH: usize = 3;
+        let mut folders: Vec<(PathBuf, bool, usize)> =
+            search_roots.into_iter().map(|(root, is_sys)| (root, is_sys, 0)).collect();
+        while let Some((folder, is_sys, depth)) = folders.pop() {
+            let Ok(entries) = fs::read_dir(&folder) else {
                 continue;
             };
             for entry in entries.flatten() {
                 let p = entry.path();
                 if p.extension().and_then(|e| e.to_str()) != Some("app") || !p.is_dir() {
+                    if depth < MAX_DEPTH && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                        folders.push((p, is_sys, depth + 1));
+                    }
                     continue;
                 }
                 if !seen_paths.insert(p.clone()) {
@@ -416,6 +420,7 @@ impl ApplicationsService {
                         .cloned(),
                     app_path: p,
                     is_system: is_sys,
+                    reported_bytes: 0,
                 });
             }
         }
@@ -430,8 +435,9 @@ impl ApplicationsService {
             let specs = [
                 (lib.join("Caches"), "cache", true),
                 (lib.join("Saved Application State"), "saved_state", true),
-                (lib.join("HTTPStorages"), "http_storage", true),
-                (lib.join("WebKit"), "webkit", true),
+                // Cookies, sign-ins and saved data, not caches.
+                (lib.join("HTTPStorages"), "http_storage", false),
+                (lib.join("WebKit"), "webkit", false),
                 (lib.join("Logs"), "logs", true),
                 (lib.join("Containers"), "container", false),
                 (lib.join("Application Support"), "support", false),
@@ -457,11 +463,46 @@ impl ApplicationsService {
             }
             out
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            ["Local", "Roaming"]
+                .iter()
+                .filter_map(|kind| fs::read_dir(home_path.join("AppData").join(kind)).ok())
+                .flat_map(|entries| entries.flatten())
+                .map(|entry| LibCandidate {
+                    path: entry.path(),
+                    entry_name: entry.file_name().to_string_lossy().to_string(),
+                    kind: "support",
+                    is_cache_safe: false,
+                })
+                .collect()
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         {
             let _ = home_path;
             Vec::new()
         }
+    }
+
+    /// Uninstalling an app removes these entries too, so a similar name is not enough: `Code` must
+    /// not claim `com.apple.dt.Xcode`, and Chrome must not claim the data of Chrome Canary.
+    fn belongs_to_app(
+        entry_name: &str,
+        bundle_id: Option<&str>,
+        app_token: &str,
+        installed_ids: &HashSet<String>,
+    ) -> bool {
+        let entry = entry_name.to_lowercase();
+        let is_part_of = |id: &str| {
+            entry.strip_prefix(id).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        // On Windows there is a publisher in place of the id, which many programs share.
+        let has_id = !cfg!(windows)
+            && bundle_id.is_some_and(|id| {
+                is_part_of(id)
+                    && !installed_ids.iter().any(|other| other.len() > id.len() && is_part_of(other))
+            });
+        has_id || (app_token.len() >= 4 && Self::normalize_app_token(entry_name) == app_token)
     }
 
     fn normalize_app_token(s: &str) -> String {
@@ -549,6 +590,25 @@ struct LibCandidate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apps_only_claim_their_own_data() {
+        let installed: HashSet<String> =
+            ["com.microsoft.vscode", "com.google.chrome", "com.google.chrome.canary"].map(String::from).into();
+        let owns = |entry: &str, id: &str, token: &str| {
+            ApplicationsService::belongs_to_app(entry, Some(id), token, &installed)
+        };
+        assert!(owns("Code", "com.microsoft.vscode", "code"));
+        assert!(!owns("com.apple.dt.Xcode", "com.microsoft.vscode", "code"));
+        assert!(!owns("Code Notes", "com.microsoft.vscode", "code"));
+        if !cfg!(windows) {
+            assert!(owns("com.microsoft.VSCode", "com.microsoft.vscode", "code"));
+            assert!(owns("com.microsoft.VSCode.ShipIt", "com.microsoft.vscode", "code"));
+            assert!(!owns("com.microsoft.VSCodeInsiders", "com.microsoft.vscode", "code"));
+            assert!(owns("com.google.Chrome.plist", "com.google.chrome", "googlechrome"));
+            assert!(!owns("com.google.Chrome.canary", "com.google.chrome", "googlechrome"));
+        }
+    }
 
     #[test]
     fn test_xml_plist_extraction_and_reverse_dns() {
