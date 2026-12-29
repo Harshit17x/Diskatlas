@@ -49,6 +49,7 @@ impl QuickSweepService {
         Self::collect_browser_cache_targets(&home_path, &mut specs);
         Self::collect_system_and_app_cache_targets(&home_path, &mut specs);
         Self::collect_stale_project_build_targets(&home_path, &mut specs);
+        Self::collect_models_and_backups(&home_path, &mut specs);
 
         // Deduplicate target specs by path
         let mut seen_paths = std::collections::HashSet::new();
@@ -250,6 +251,7 @@ impl QuickSweepService {
             }
         }
 
+        let user_cache = Self::user_cache(home_path);
         let static_dev_targets: Vec<(&str, PathBuf, &str, bool)> = vec![
             #[cfg(target_os = "macos")]
             (
@@ -313,7 +315,7 @@ impl QuickSweepService {
             ),
             (
                 "pip Package Cache",
-                join(home_path, if cfg!(windows) { "AppData/Local/pip/Cache" } else { ".cache/pip" }),
+                user_cache.join(if cfg!(windows) { "pip/Cache" } else { "pip" }),
                 "Python pip wheel and HTTP download cache.",
                 true,
             ),
@@ -333,6 +335,14 @@ impl QuickSweepService {
                 "Maven Local Repository",
                 join(home_path, ".m2/repository"),
                 "Downloaded Java Maven dependency jars.",
+                false,
+            ),
+            ("Go Build Cache", user_cache.join("go-build"), "Compiled parts of Go programs.", true),
+            ("Go Modules", join(home_path, "go/pkg/mod"), "Downloaded Go packages.", false),
+            (
+                "Playwright Browsers",
+                user_cache.join("ms-playwright"),
+                "Browsers that Playwright tests run in. `npx playwright install` downloads them again.",
                 false,
             ),
         ];
@@ -361,6 +371,70 @@ impl QuickSweepService {
                 recommended_action: format!("Safe to move to the {BIN} when not offline-developing."),
                 min_bytes: 5 * 1024 * 1024,
                 default_selected: safe_default,
+                is_build_output: false,
+            });
+        }
+    }
+
+    fn user_cache(home_path: &Path) -> PathBuf {
+        join(home_path, if cfg!(target_os = "macos") {
+            "Library/Caches"
+        } else if cfg!(windows) {
+            "AppData/Local"
+        } else {
+            ".cache"
+        })
+    }
+
+    /// AI models and phone backups: often the largest things on a disk, but never preselected.
+    fn collect_models_and_backups(home_path: &Path, specs: &mut Vec<SweepTargetSpec>) {
+        // Only `hub` holds models. The sign-in key for Hugging Face is in the folder above it.
+        let models = [("Hugging Face Models", ".cache/huggingface/hub"), ("Ollama Models", ".ollama/models")];
+        for (name, inside) in models {
+            specs.push(SweepTargetSpec {
+                path: join(home_path, inside),
+                name: name.to_string(),
+                sweep_group: "models",
+                group_label: "AI Models",
+                category: "developer",
+                rec_group: RecommendationGroup::ReviewRequired,
+                risk_level: RiskLevel::Moderate,
+                reason: "AI models on this computer.".to_string(),
+                expected_consequences:
+                    "Downloaded models have to be downloaded again. Models you made yourself are lost.".to_string(),
+                recommended_action: "Remove them if you no longer use them.".to_string(),
+                min_bytes: 50 * 1024 * 1024,
+                default_selected: false,
+                is_build_output: false,
+            });
+        }
+
+        let backup_folders: &[&str] = if cfg!(windows) {
+            &["AppData/Roaming/Apple Computer/MobileSync/Backup", "Apple/MobileSync/Backup"]
+        } else {
+            &["Library/Application Support/MobileSync/Backup"]
+        };
+        for backup in backup_folders
+            .iter()
+            .filter_map(|folder| fs::read_dir(join(home_path, folder)).ok())
+            .flat_map(|entries| entries.flatten())
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+        {
+            let device = ApplicationsService::plist_text(&backup.join("Info.plist"), "Device Name");
+            specs.push(SweepTargetSpec {
+                name: format!("Backup of {}", device.as_deref().unwrap_or("an iPhone or iPad")),
+                path: backup,
+                sweep_group: "phone_backups",
+                group_label: "iPhone & iPad Backups",
+                category: "archives",
+                rec_group: RecommendationGroup::ReviewRequired,
+                risk_level: RiskLevel::High,
+                reason: "A backup of a phone or tablet on this computer.".to_string(),
+                expected_consequences: "You can no longer restore the device from this backup.".to_string(),
+                recommended_action: "Remove it only if you have a newer backup or no longer own the device.".to_string(),
+                min_bytes: 1024 * 1024,
+                default_selected: false,
                 is_build_output: false,
             });
         }
@@ -796,6 +870,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn models_and_phone_backups_are_never_preselected() {
+        let home = temp_dir("backups");
+        let backup = join(&home, if cfg!(windows) {
+            "Apple/MobileSync/Backup/0001"
+        } else {
+            "Library/Application Support/MobileSync/Backup/0001"
+        });
+        fs::create_dir_all(&backup).unwrap();
+        fs::write(
+            backup.join("Info.plist"),
+            "<plist><dict><key>Device Name</key><string>Alex's iPhone</string></dict></plist>",
+        )
+        .unwrap();
+        let mut specs = Vec::new();
+        QuickSweepService::collect_models_and_backups(&home, &mut specs);
+        assert!(specs.iter().any(|s| s.name == "Backup of Alex's iPhone" && s.path == backup));
+        for spec in &specs {
+            assert!(!spec.default_selected && spec.rec_group == RecommendationGroup::ReviewRequired, "{}", spec.name);
+            assert!(!spec.path.ends_with("huggingface"), "the sign-in key stays");
+        }
+        let _ = fs::remove_dir_all(home);
     }
 
     #[test]

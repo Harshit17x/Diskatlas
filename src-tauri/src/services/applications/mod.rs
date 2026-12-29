@@ -513,31 +513,31 @@ impl ApplicationsService {
             .collect()
     }
 
+    /// The property list in `path` as XML. Only macOS can read the binary kind.
+    fn read_plist(path: &Path) -> Option<String> {
+        let bytes = fs::read(path).ok()?;
+        if !bytes.starts_with(b"bplist") {
+            return Some(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        let out = Command::new("/usr/bin/plutil")
+            .args(["-convert", "xml1", "-o", "-"])
+            .arg(path)
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// One text value of a property list.
+    pub fn plist_text(path: &Path, key: &str) -> Option<String> {
+        Self::extract_xml_plist_string(&Self::read_plist(path)?, key)
+    }
+
     #[cfg_attr(windows, allow(dead_code))]
     fn parse_info_plist(plist_path: &Path) -> HashMap<String, String> {
         let mut map = HashMap::new();
-        let Ok(bytes) = fs::read(plist_path) else {
+        let Some(xml) = Self::read_plist(plist_path) else {
             return map;
-        };
-
-        let xml_owned: String;
-        let xml_str: &str = if bytes.starts_with(b"bplist") {
-            let output = Command::new("/usr/bin/plutil")
-                .args(["-convert", "xml1", "-o", "-"])
-                .arg(plist_path)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .output();
-            match output {
-                Ok(out) if out.status.success() => {
-                    xml_owned = String::from_utf8_lossy(&out.stdout).to_string();
-                    &xml_owned
-                }
-                _ => return map,
-            }
-        } else {
-            xml_owned = String::from_utf8_lossy(&bytes).to_string();
-            &xml_owned
         };
 
         for key in [
@@ -547,14 +547,13 @@ impl ApplicationsService {
             "CFBundleShortVersionString",
             "CFBundleVersion",
         ] {
-            if let Some(val) = Self::extract_xml_plist_string(xml_str, key) {
+            if let Some(val) = Self::extract_xml_plist_string(&xml, key) {
                 map.insert(key.to_string(), val);
             }
         }
         map
     }
 
-    #[cfg_attr(windows, allow(dead_code))]
     fn extract_xml_plist_string(xml: &str, key: &str) -> Option<String> {
         let needle = format!("<key>{}</key>", key);
         let pos = xml.find(&needle)?;
