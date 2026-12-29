@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ActiveTab } from '../types/ui';
-import { isAndroid, isDesktopApp, isMobile } from '../utils/platform';
+import { isDesktopApp, isMobile } from '../utils/platform';
 import { safeInvoke } from '../utils/tauri';
 import { applyTheme, type RevealOrigin } from '../utils/theme';
 
@@ -44,15 +44,15 @@ const resolveTheme = (preference: ThemePreference): ThemeMode => {
   return systemDark?.matches ? 'dark' : 'light';
 };
 
-/** Android draws the bars around the page itself. */
-const paintSystemBars = (theme: ThemeMode) => {
-  if (isAndroid && isDesktopApp) void safeInvoke('set_dark_bars', { dark: theme === 'dark' });
+/** The phone draws the bars around the page itself. */
+const paintSystemBars = (theme: ThemeMode, preference: ThemePreference) => {
+  if (isMobile && isDesktopApp) void safeInvoke('set_dark_bars', { dark: theme === 'dark', automatic: preference === 'system' });
 };
 
 const initialPreference = loadPreference();
 if (typeof document !== 'undefined') {
   document.documentElement.classList.toggle('dark', resolveTheme(initialPreference) === 'dark');
-  paintSystemBars(resolveTheme(initialPreference));
+  paintSystemBars(resolveTheme(initialPreference), initialPreference);
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -74,7 +74,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     const theme = resolveTheme(themePreference);
     localStorage.setItem(THEME_KEY, themePreference);
     applyTheme(theme === 'dark', origin);
-    paintSystemBars(theme);
+    paintSystemBars(theme, themePreference);
     set({ theme, themePreference });
   },
   toggleTheme: (origin) => get().setTheme(get().theme === 'light' ? 'dark' : 'light', origin),

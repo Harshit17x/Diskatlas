@@ -4,6 +4,7 @@ import {
   EyeOff,
   FolderTree,
   History,
+  Images,
   LayoutGrid,
   Lightbulb,
   PieChart,
@@ -13,15 +14,17 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ActiveTab } from '../../types/ui';
-import { isMobile, shortcut } from '../../utils/platform';
+import { isIOS, isMobile, shortcut } from '../../utils/platform';
 
 export interface NavEntry {
   id: ActiveTab;
   label: string;
   icon: LucideIcon;
-  shortcut: string;
+  shortcut?: string;
   /** Looks at things only a computer has. */
   computerOnly?: boolean;
+  /** Elsewhere the photos are files like all others. */
+  iphoneOnly?: boolean;
 }
 
 const GROUPS: { title: string; items: NavEntry[] }[] = [
@@ -41,6 +44,7 @@ const GROUPS: { title: string; items: NavEntry[] }[] = [
       { id: 'hidden', label: 'Hidden Files', icon: EyeOff, shortcut: shortcut('6') },
       { id: 'applications', label: 'Applications', icon: AppWindow, shortcut: shortcut('7'), computerOnly: true },
       { id: 'duplicates', label: 'Duplicate Finder', icon: Copy, shortcut: shortcut('8') },
+      { id: 'photos', label: 'Photos', icon: Images, iphoneOnly: true },
       { id: 'cleanup', label: 'Cleanup Center', icon: Sparkles, shortcut: shortcut('9') },
     ],
   },
@@ -55,7 +59,7 @@ const GROUPS: { title: string; items: NavEntry[] }[] = [
 
 export const NAV_GROUPS = GROUPS.map((group) => ({
   ...group,
-  items: group.items.filter((item) => !(isMobile && item.computerOnly)),
+  items: group.items.filter((item) => !(isMobile && item.computerOnly) && !(!isIOS && item.iphoneOnly)),
 }));
 
 export const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);

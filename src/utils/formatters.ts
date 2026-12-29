@@ -72,3 +72,13 @@ export function formatElapsed(millis: number): string {
   return `${seconds}s`;
 }
 
+
+/** 75 seconds is 1:15, and an hour more is 1:01:15. */
+export function formatDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  const parts = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+  return parts
+    .slice(parts[0] ? 0 : 1)
+    .map((part, i) => (i ? String(part).padStart(2, '0') : part))
+    .join(':');
+}

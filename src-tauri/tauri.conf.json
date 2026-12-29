@@ -46,6 +46,9 @@
     "android": {
       "minSdkVersion": 30
     },
+    "iOS": {
+      "minimumSystemVersion": "15.0"
+    },
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-"

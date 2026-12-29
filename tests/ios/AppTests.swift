@@ -1,0 +1,107 @@
+import XCTest
+
+/// Uses the installed app the way a person does. `run.sh` prepares the simulator.
+final class AppTests: XCTestCase {
+  private let app = XCUIApplication(bundleIdentifier: "com.diskatlas.app")
+
+  override func setUp() {
+    continueAfterFailure = false
+    app.launch()
+  }
+
+  override func tearDown() { shoot("last screen") }
+
+  func test1ScanPreviewAndDelete() {
+    see("Choose what DiskAtlas may see", within: 60)
+    shoot("home")
+
+    tap("Scan")
+    tap("Start Scan")
+    see("Scan complete", within: 60)
+    shoot("scan complete")
+    tap("See files")
+    see("trip.mp4")
+    shoot("files")
+
+    tap("Preview", containing: "notes.txt")
+    see("milk and coffee")
+    shoot("preview")
+    tap("Delete…")
+    tap("I do not need this file", containing: "")
+    tap("Move items")
+    see("Moved notes.txt to the Trash.")
+
+    open("Clean up")
+    tap("Trash")
+    see("notes.txt")
+    shoot("trash")
+  }
+
+  func test2DeleteAPhoto() {
+    open("Photos")
+    let first = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS ' MB' OR label CONTAINS ' KB'")).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 30), "no photos are listed")
+    sleep(2)
+    shoot("photos")
+    first.tap()
+    tap("Delete…")
+    // The question comes from iOS itself.
+    let confirm = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Delete"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 15), "iOS did not ask")
+    shoot("iOS asks")
+    confirm.tap()
+    see("Moved 1 item to Recently Deleted", within: 20)
+    shoot("photo deleted")
+  }
+
+  func test3AddAFolder() {
+    see("Choose what DiskAtlas may see", within: 60)
+    tap("Add a folder")
+    let open = app.buttons["Open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 20), "the folder picker did not open")
+    sleep(3)
+    shoot("folder picker")
+    let folder = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Projects'")).firstMatch
+    if folder.waitForExistence(timeout: 5) { folder.tap() }
+    shoot("folder chosen")
+    open.tap()
+    see("Start Scan", within: 20)
+    shoot("scan the folder")
+    tap("Start Scan")
+    see("Scan complete", within: 60)
+  }
+
+  // MARK: Helpers
+
+  private func element(_ text: String, containing more: String) -> XCUIElement {
+    app.webViews.descendants(matching: .any)
+      .matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", text, more)).firstMatch
+  }
+
+  private func see(_ text: String, within seconds: TimeInterval = 15) {
+    let found = app.webViews.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+    XCTAssertTrue(found.waitForExistence(timeout: seconds), "'\(text)' is not on the screen")
+  }
+
+  /// A button with this name. With `more` anything whose name starts so and has `more` in it.
+  private func tap(_ text: String, containing more: String? = nil) {
+    let target = more.map { element(text, containing: $0) } ?? app.webViews.buttons[text].firstMatch
+    XCTAssertTrue(target.waitForExistence(timeout: 15), "there is no '\(text)' to tap")
+    target.tap()
+  }
+
+  /// A tab at the bottom of the screen.
+  private func open(_ tab: String) {
+    let button = app.webViews.buttons.matching(identifier: tab).allElementsBoundByIndex.last
+    XCTAssertTrue(app.webViews.buttons[tab].firstMatch.waitForExistence(timeout: 30), "there is no '\(tab)' tab")
+    (button ?? app.webViews.buttons[tab].firstMatch).tap()
+  }
+
+  private func shoot(_ name: String) {
+    let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    picture.name = name
+    picture.lifetime = .keepAlways
+    add(picture)
+  }
+}

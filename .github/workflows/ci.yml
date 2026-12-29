@@ -65,7 +65,10 @@ jobs:
             src-tauri/target
           key: windows-app-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: npm ci
-      - run: npm run tauri -- build --bundles nsis -- --locked
+      # The test talks to the page through this port. Only this build has it: released ones do not.
+      - name: Let the test in
+        run: node tests/windows-test-build.mjs windows-test.conf.json
+      - run: npm run tauri -- build --bundles nsis --config windows-test.conf.json -- --locked
         env:
           # The app works the same without the slow last optimisation, which takes minutes here.
           CARGO_PROFILE_RELEASE_LTO: 'off'
@@ -84,6 +87,42 @@ jobs:
         if: always()
         with:
           name: windows-app
+          path: screenshots
+
+  ios-app:
+    name: iPhone app
+    runs-on: macos-26
+    env:
+      APP: com.diskatlas.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
           path: |
-            screenshots
-            src-tauri/target/release/bundle/nsis/*-setup.exe
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ios-app-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: rustup target add aarch64-apple-ios-sim
+      - run: npm ci
+      - run: command -v xcodegen || brew install xcodegen
+      - name: Make the Xcode project
+        run: test -d src-tauri/gen/apple || npm run tauri -- ios init --ci --skip-targets-install
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-project
+          path: src-tauri/gen/apple
+          include-hidden-files: true
+      - run: npm run tauri -- ios build --debug --target aarch64-sim
+      - name: Use it
+        run: tests/ios/run.sh
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-app
+          path: tests/ios/out/screenshots

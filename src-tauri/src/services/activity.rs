@@ -1,5 +1,5 @@
 //! Tells the system that the person is waiting for work. macOS then does not slow the app down when
-//! its window is covered (App Nap) and does not fall asleep halfway. Android keeps the screen on.
+//! its window is covered (App Nap) and does not fall asleep halfway. Phones keep the screen on.
 
 /// Lasts until dropped. Does nothing on other systems.
 #[must_use]
@@ -9,19 +9,19 @@ pub struct UserActivity {
 }
 
 /// Activities that are still running. The screen may turn off again after the last one.
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 static RUNNING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
 
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 fn count_activity(started: bool) {
     let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
     *running = if started { *running + 1 } else { running.saturating_sub(1) };
     if *running == usize::from(started) {
-        crate::services::android::keep_screen_on(started);
+        crate::services::device::keep_screen_on(started);
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 impl Drop for UserActivity {
     fn drop(&mut self) {
         count_activity(false);
@@ -30,7 +30,7 @@ impl Drop for UserActivity {
 
 impl UserActivity {
     pub fn begin(_reason: &str) -> Self {
-        #[cfg(target_os = "android")]
+        #[cfg(mobile)]
         count_activity(true);
         Self {
             #[cfg(target_os = "macos")]

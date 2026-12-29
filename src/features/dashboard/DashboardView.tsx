@@ -4,6 +4,7 @@ import { AnimatedNumber } from '../../components/common/AnimatedNumber';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { DiskAccessBanner } from '../../components/common/DiskAccess';
+import { FolderAccess } from '../../components/common/FolderAccess';
 import { useAnalysisStore } from '../../stores/analysisStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useIntelligenceStore } from '../../stores/intelligenceStore';
@@ -13,7 +14,7 @@ import { useVisualizationStore } from '../../stores/visualizationStore';
 import { CATEGORY_GROUPS, categoryGroup, categoryLabel } from '../../utils/categories';
 import { formatBytes, formatNumber, formatTimestamp } from '../../utils/formatters';
 import { openInExplorer } from '../../utils/paths';
-import { isMobile } from '../../utils/platform';
+import { isIOS, isMobile } from '../../utils/platform';
 import { useRefresh } from '../../utils/refresh';
 import { DriveList } from '../drives/DriveList';
 import { ChangesCard } from './ChangesCard';
@@ -128,6 +129,7 @@ export const DashboardView: React.FC = () => {
 
       {isScanning && <ScanBanner />}
       <DiskAccessBanner />
+      {isIOS && <FolderAccess />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card padding="lg" className="lg:col-span-2">

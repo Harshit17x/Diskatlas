@@ -89,9 +89,9 @@ impl PreviewService {
         if !meta.is_file() || !can_open(kind_of(file).0) {
             return Err(AppError::ValidationFailed("This kind of file cannot be opened from here".into()));
         }
-        #[cfg(target_os = "android")]
-        return crate::services::android::open_file(file);
-        #[cfg(not(target_os = "android"))]
+        #[cfg(mobile)]
+        return crate::services::device::open_file(file);
+        #[cfg(desktop)]
         {
             let program = if cfg!(target_os = "macos") {
                 "/usr/bin/open"
@@ -209,9 +209,12 @@ fn kind_of(file: &Path) -> (PreviewKind, &'static str) {
     }
 }
 
-/// macOS marks files whose contents were moved to iCloud.
-#[cfg(target_os = "macos")]
+/// Apple marks files whose contents were moved to iCloud.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub fn is_only_in_cloud(meta: &Metadata) -> bool {
+    #[cfg(target_os = "ios")]
+    use std::os::ios::fs::MetadataExt;
+    #[cfg(target_os = "macos")]
     use std::os::macos::fs::MetadataExt;
     const SF_DATALESS: u32 = 0x4000_0000;
     meta.st_flags() & SF_DATALESS != 0
@@ -220,14 +223,14 @@ pub fn is_only_in_cloud(meta: &Metadata) -> bool {
 #[cfg(windows)]
 pub use crate::services::scanner::fast_walker::is_only_in_cloud;
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", windows)))]
 pub fn is_only_in_cloud(_meta: &Metadata) -> bool {
     false
 }
 
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 fn thumbnail(file: &Path, _kind: PreviewKind) -> Option<String> {
-    match crate::services::android::thumbnail(file, THUMBNAIL_PIXELS) {
+    match crate::services::device::thumbnail(file, THUMBNAIL_PIXELS) {
         Ok(jpeg) => jpeg.map(|jpeg| format!("data:image/jpeg;base64,{jpeg}")),
         Err(err) => {
             tracing::warn!("No picture for {}: {err}", file.display());
@@ -295,7 +298,7 @@ fn thumbnail(file: &Path, _kind: PreviewKind) -> Option<String> {
     crate::services::windows::thumbnail(file, THUMBNAIL_PIXELS as i32).map(|bmp| data_url("image/bmp", &bmp))
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "android", windows)))]
+#[cfg(not(any(target_os = "macos", mobile, windows)))]
 fn thumbnail(_file: &Path, _kind: PreviewKind) -> Option<String> {
     None
 }

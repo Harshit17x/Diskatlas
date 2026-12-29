@@ -3,7 +3,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-#[cfg(not(target_os = "android"))]
+#[cfg(desktop)]
 use std::process::Command;
 
 use rusqlite::{params_from_iter, Connection};
@@ -80,8 +80,8 @@ impl FilesService {
             });
         }
 
-        #[cfg(target_os = "android")]
-        return crate::services::android::open_folder(target.parent().unwrap_or(target));
+        #[cfg(mobile)]
+        return crate::services::device::open_folder(target.parent().unwrap_or(target));
 
         #[cfg(target_os = "macos")]
         let mut command = {
@@ -97,14 +97,14 @@ impl FilesService {
             c.raw_arg(format!("/select,\"{path}\""));
             c
         };
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+        #[cfg(all(unix, desktop, not(target_os = "macos")))]
         let mut command = {
             let mut c = Command::new("xdg-open");
             c.arg(target.parent().unwrap_or(target));
             c
         };
 
-        #[cfg(not(target_os = "android"))]
+        #[cfg(desktop)]
         Self::launch(&mut command, "Could not open the file manager")
     }
 
@@ -123,7 +123,7 @@ impl FilesService {
             )
         }
         #[cfg(target_os = "android")]
-        return match crate::services::android::has_file_access() {
+        return match crate::services::device::has_file_access() {
             Ok(true) => DiskAccess::Full,
             Ok(false) => DiskAccess::Limited,
             Err(_) => DiskAccess::Unknown,
@@ -154,9 +154,9 @@ impl FilesService {
                 "Could not open System Settings",
             )
         }
-        #[cfg(target_os = "android")]
-        return crate::services::android::open_file_access_settings();
-        #[cfg(not(any(target_os = "macos", target_os = "android")))]
+        #[cfg(mobile)]
+        return crate::services::device::open_file_access_settings();
+        #[cfg(not(any(target_os = "macos", mobile)))]
         Err(AppError::System("This system has no such setting".into()))
     }
 
@@ -171,7 +171,7 @@ impl FilesService {
         Err(AppError::System("This system has no such setting".into()))
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(desktop)]
     fn launch(command: &mut Command, failure: &str) -> Result<()> {
         let mut child = command
             .spawn()

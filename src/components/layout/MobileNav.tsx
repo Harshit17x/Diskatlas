@@ -3,13 +3,14 @@ import { Menu, type LucideIcon } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import type { ActiveTab } from '../../types/ui';
 import { Modal } from '../common/Modal';
+import { isIOS } from '../../utils/platform';
 import { NAV_ITEMS } from './navigation';
 
 const MAIN: { id: ActiveTab; label: string }[] = [
   { id: 'dashboard', label: 'Home' },
   { id: 'explorer', label: 'Explore' },
   { id: 'cleanup', label: 'Clean up' },
-  { id: 'duplicates', label: 'Duplicates' },
+  isIOS ? { id: 'photos', label: 'Photos' } : { id: 'duplicates', label: 'Duplicates' },
 ];
 const REST = NAV_ITEMS.filter((item) => !MAIN.some((main) => main.id === item.id));
 
@@ -35,7 +36,7 @@ export const MobileNav: React.FC = () => {
   );
 
   return (
-    <nav aria-label="Screens" className="flex flex-shrink-0 border-t border-border bg-canvas px-1 md:hidden">
+    <nav aria-label="Screens" className="flex flex-shrink-0 border-t border-border bg-canvas px-1 pb-[var(--safe-bottom)] md:hidden">
       {MAIN.map(({ id, label }) =>
         tab(label, NAV_ITEMS.find((item) => item.id === id)!.icon, activeTab === id, () => setActiveTab(id))
       )}

@@ -11,6 +11,8 @@ impl SystemInspector {
         // On Android this would be the model of the phone.
         let os_name = if cfg!(target_os = "android") {
             "Android".into()
+        } else if cfg!(target_os = "ios") {
+            "iOS".into()
         } else {
             System::name().unwrap_or_else(|| "Unknown OS".into())
         };

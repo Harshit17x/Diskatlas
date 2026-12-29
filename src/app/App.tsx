@@ -15,6 +15,7 @@ import { ApplicationsView } from '../features/applications/ApplicationsView';
 import { DuplicateFinderView } from '../features/duplicates/DuplicateFinderView';
 import { CleanupCenterView } from '../features/cleanup/CleanupCenterView';
 import { StorageHistoryView } from '../features/history/StorageHistoryView';
+import { PhotosView } from '../features/photos/PhotosView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { DriveDetailsModal } from '../features/drives/DriveDetailsModal';
 import { CleanupConfirmationModal } from '../components/cleanup/CleanupConfirmationModal';
@@ -139,6 +140,8 @@ export const App: React.FC = () => {
         return <ApplicationsView />;
       case 'duplicates':
         return <DuplicateFinderView />;
+      case 'photos':
+        return <PhotosView />;
       case 'cleanup':
         return <CleanupCenterView />;
       case 'history':
@@ -151,7 +154,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-primary">
+    <div className="flex h-screen w-screen overflow-hidden bg-canvas pt-[var(--safe-top)] text-primary">
       <CommandPalette />
       <NoticeBar />
       <DriveDetailsModal />

@@ -71,7 +71,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={keepTabInside}
-        className={`w-full ${maxWidthStyles[maxWidth]} bg-panel border border-border outline-none rounded-t-xl md:rounded-xl shadow-float flex flex-col overflow-hidden text-primary anim-pop`}
+        className={`w-full ${maxWidthStyles[maxWidth]} bg-panel border border-border outline-none rounded-t-xl md:rounded-xl shadow-float flex flex-col overflow-hidden pb-[var(--safe-bottom)] text-primary anim-pop md:pb-0`}
       >
         {/* Header */}
         <div className="px-5 md:px-6 pt-5 pb-3 flex items-start justify-between">

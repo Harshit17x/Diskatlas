@@ -11,6 +11,7 @@ dist-ssr
 src-tauri/target
 src-tauri/gen/*
 !src-tauri/gen/android
+!src-tauri/gen/apple
 
 # Local database & state
 .diskatlas_data

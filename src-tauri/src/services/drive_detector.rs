@@ -13,12 +13,12 @@ impl DriveDetector {
             windows_impl::detect_windows_drives()
         }
 
-        #[cfg(target_os = "android")]
+        #[cfg(mobile)]
         {
-            android_impl::detect_android_storage()
+            phone_impl::detect_storage()
         }
 
-        #[cfg(not(any(target_os = "windows", target_os = "android")))]
+        #[cfg(not(any(target_os = "windows", mobile)))]
         {
             unix_impl::detect_unix_drives()
         }
@@ -37,12 +37,12 @@ impl DriveDetector {
             windows_impl::get_windows_drive_details(drive)
         }
 
-        #[cfg(target_os = "android")]
+        #[cfg(mobile)]
         {
-            Ok(android_impl::storage_details(drive))
+            Ok(phone_impl::storage_details(drive))
         }
 
-        #[cfg(not(any(target_os = "windows", target_os = "android")))]
+        #[cfg(not(any(target_os = "windows", mobile)))]
         {
             unix_impl::get_unix_drive_details(drive)
         }
@@ -360,14 +360,14 @@ mod windows_impl {
 }
 
 // ---------------------------------------------------------------------------
-// Unix & macOS Implementation
+// Phones
 // ---------------------------------------------------------------------------
-#[cfg(target_os = "android")]
-mod android_impl {
+#[cfg(mobile)]
+mod phone_impl {
     use super::*;
-    use crate::services::android::volumes;
+    use crate::services::device::volumes;
 
-    pub fn detect_android_storage() -> Vec<DriveInfo> {
+    pub fn detect_storage() -> Vec<DriveInfo> {
         volumes()
             .into_iter()
             .map(|volume| {
@@ -413,7 +413,10 @@ mod android_impl {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "android")))]
+// ---------------------------------------------------------------------------
+// macOS and Linux
+// ---------------------------------------------------------------------------
+#[cfg(not(any(target_os = "windows", mobile)))]
 mod unix_impl {
     use super::*;
     use sysinfo::Disks;

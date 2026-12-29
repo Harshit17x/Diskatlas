@@ -10,11 +10,14 @@ readme = "../README.md"
 
 [lib]
 name = "diskatlas_lib"
-# "cdylib" is what the Android app loads.
-crate-type = ["rlib", "cdylib"]
+# "cdylib" is what the Android app loads, and "staticlib" what the iPhone app is built with.
+crate-type = ["rlib", "cdylib", "staticlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+tauri-utils = { version = "2", features = ["build-2"] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -23,7 +26,7 @@ serde_json = "1"
 base64 = "0.23"
 thiserror = "2"
 rusqlite = { version = "0.33", features = ["bundled"] }
-sysinfo = "0.33"
+sysinfo = { version = "0.33", default-features = false, features = ["disk", "system"] }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread"] }
 uuid = { version = "1", features = ["v4"] }
 tracing = "0.1"
@@ -32,7 +35,7 @@ sha2 = "0.10"
 hex = "0.4"
 libc = "0.2"
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 trash = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]

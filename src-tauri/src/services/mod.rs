@@ -1,7 +1,7 @@
 pub mod activity;
 pub mod analysis;
-#[cfg(target_os = "android")]
-pub mod android;
+#[cfg(mobile)]
+pub mod device;
 pub mod applications;
 pub mod classifier;
 pub mod cleanup;

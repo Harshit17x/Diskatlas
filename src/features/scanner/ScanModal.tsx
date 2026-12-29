@@ -19,13 +19,14 @@ import {
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
 import { DiskAccessBanner, useDiskAccess } from '../../components/common/DiskAccess';
+import { AddFolderButton } from '../../components/common/FolderAccess';
 import { PermissionHint } from '../../components/common/PermissionHint';
 import { Badge } from '../../components/common/Badge';
 import { useScanStore } from '../../stores/scanStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { useUIStore } from '../../stores/uiStore';
 import { formatBytes, formatNumber } from '../../utils/formatters';
-import { DEVICE, isAndroid, isMac, isMobile, isWindows } from '../../utils/platform';
+import { DEVICE, isAndroid, isIOS, isMac, isMobile, isWindows } from '../../utils/platform';
 
 const DEFAULT_COMMON_EXCLUSIONS = isAndroid
   ? ['.thumbnails', 'Android/media']
@@ -258,7 +259,7 @@ export const ScanModal: React.FC = () => {
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-secondary flex items-center gap-1.5">
               <HardDrive className="w-3.5 h-3.5 text-accent" />
-              Drive
+              {isIOS ? 'Folder' : 'Drive'}
             </label>
             <select
               value={targetDriveId}
@@ -269,14 +270,15 @@ export const ScanModal: React.FC = () => {
                 <option key={d.id} value={d.id}>
                   {d.name || d.mountPoint}
                   {!isMobile && ` (${d.driveLetter || d.mountPoint}) - ${d.fileSystem || 'Storage'}`}{' '}
-                  {d.totalBytes ? `• ${formatBytes(d.totalBytes)}` : ''}
+                  {d.totalBytes && !isIOS ? `• ${formatBytes(d.totalBytes)}` : ''}
                 </option>
               ))}
             </select>
+            {isIOS && <AddFolderButton />}
           </div>
 
-          {/* Root Path Input */}
-          <div className="space-y-1.5">
+          {/* Root Path Input. An iPhone shows its paths nowhere, so there you pick a folder instead. */}
+          <div className="space-y-1.5" hidden={isIOS}>
             <label className="text-xs font-medium text-secondary flex items-center gap-1.5">
               <FolderSearch className="w-3.5 h-3.5 text-accent" />
               Folder to scan

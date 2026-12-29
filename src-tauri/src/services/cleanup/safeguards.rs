@@ -189,6 +189,21 @@ fn check_android_storage(path: &Path) -> Option<&'static str> {
         .then_some("Standard folder cannot be deleted; select items inside it instead")
 }
 
+/// On an iPhone only things inside DiskAtlas's own folder and the added folders may be removed.
+#[cfg(target_os = "ios")]
+fn check_iphone_folder(path: &Path) -> Option<&'static str> {
+    use std::path::Component;
+    if path.components().any(|part| part == Component::ParentDir) {
+        return Some("Only absolute paths can be cleaned");
+    }
+    if crate::services::device::root_of(path).is_none() {
+        return Some("Only items inside a folder you added can be cleaned");
+    }
+    path.iter()
+        .any(|name| name == crate::services::trash_bin::FOLDER)
+        .then_some("DiskAtlas's own trash is emptied in the Cleanup Center")
+}
+
 /// Protects home folders, their standard subfolders, mounted volumes and every top-level
 /// directory. These are matched exactly, so ordinary files deeper down stay cleanable.
 fn check_user_data_roots(path: &Path) -> Option<&'static str> {
@@ -249,6 +264,18 @@ fn check_path_against_rules(path: &Path) -> (bool, Option<&'static str>) {
             return (true, Some(reason));
         }
     }
+    // iOS keeps everything else away from the app, so its rule is the only one that is needed.
+    #[cfg(target_os = "ios")]
+    return match check_iphone_folder(path) {
+        Some(reason) => (true, Some(reason)),
+        None => (false, None),
+    };
+    #[cfg(not(target_os = "ios"))]
+    check_computer_rules(path)
+}
+
+#[cfg_attr(target_os = "ios", allow(dead_code))]
+fn check_computer_rules(path: &Path) -> (bool, Option<&'static str>) {
     if let Some(reason) = check_user_data_roots(path) {
         return (true, Some(reason));
     }

@@ -4,6 +4,7 @@ pub mod classification;
 pub mod cleanup;
 pub mod database;
 pub mod developer;
+pub mod device;
 pub mod drives;
 pub mod files;
 pub mod history;

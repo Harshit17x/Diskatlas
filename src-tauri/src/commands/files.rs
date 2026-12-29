@@ -39,7 +39,13 @@ pub async fn export_scan(
         let _ = &app;
         std::path::PathBuf::from("/storage/emulated/0/Download")
     };
-    #[cfg(not(target_os = "android"))]
+    // On an iPhone this is the DiskAtlas folder in the Files app.
+    #[cfg(target_os = "ios")]
+    let dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| AppError::System(format!("Could not find the DiskAtlas folder: {}", e)))?;
+    #[cfg(desktop)]
     let dir = app
         .path()
         .download_dir()

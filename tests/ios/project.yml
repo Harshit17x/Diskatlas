@@ -1,0 +1,19 @@
+# XcodeGen makes the Xcode project for the test from this. See run.sh.
+name: AppTests
+targets:
+  AppTests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: '15.0'
+    sources: [AppTests.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.diskatlas.tests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: '5.0'
+      CODE_SIGNING_ALLOWED: NO
+schemes:
+  AppTests:
+    build:
+      targets: { AppTests: [test] }
+    test:
+      targets: [AppTests]

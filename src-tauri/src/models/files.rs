@@ -27,7 +27,7 @@ pub enum DiskAccess {
     Unknown,
 }
 
-/// Something in the trash DiskAtlas keeps itself on Android.
+/// Something in the trash DiskAtlas keeps itself on phones.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashItem {
@@ -79,4 +79,36 @@ pub struct FilePreview {
     pub is_cut: bool,
     pub entries: Vec<PreviewEntry>,
     pub can_open: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Photo {
+    pub id: String,
+    pub name: String,
+    /// `photo`, `video` or `screenshot`.
+    pub kind: String,
+    pub size_bytes: u64,
+    pub created_at: Option<i64>,
+    pub duration_seconds: f64,
+    pub width: u32,
+    pub height: u32,
+    pub is_favorite: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoTotal {
+    pub count: u64,
+    pub size_bytes: u64,
+}
+
+/// The largest photos of each kind, and how much all of them use.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoLibrary {
+    /// `full`, `limited` or `denied`.
+    pub access: String,
+    pub photos: Vec<Photo>,
+    pub totals: std::collections::HashMap<String, PhotoTotal>,
 }

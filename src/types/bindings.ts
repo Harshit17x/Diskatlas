@@ -894,7 +894,7 @@ export interface FolderChanges {
 
 export type DiskAccessState = 'full' | 'limited' | 'unknown';
 
-/** Something in the trash DiskAtlas keeps itself on Android. */
+/** Something in the trash DiskAtlas keeps itself on phones. */
 export interface TrashItem {
   id: string;
   name: string;
@@ -922,4 +922,25 @@ export interface FilePreview {
   isCut: boolean;
   entries: { name: string; isDirectory: boolean; sizeBytes: number | null }[];
   canOpen: boolean;
+}
+
+export type PhotoKind = 'photo' | 'video' | 'screenshot';
+
+export interface Photo {
+  id: string;
+  name: string;
+  kind: PhotoKind;
+  sizeBytes: number;
+  createdAt: number | null;
+  durationSeconds: number;
+  width: number;
+  height: number;
+  isFavorite: boolean;
+}
+
+/** The largest photos of each kind, and how much all of them use. iPhone only. */
+export interface PhotoLibrary {
+  access: 'full' | 'limited' | 'denied';
+  photos: Photo[];
+  totals: Partial<Record<PhotoKind, { count: number; sizeBytes: number }>>;
 }

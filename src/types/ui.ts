@@ -8,6 +8,7 @@ export type ActiveTab =
   | 'applications'
   | 'duplicates'
   | 'cleanup'
+  | 'photos'
   | 'history'
   | 'settings';
 

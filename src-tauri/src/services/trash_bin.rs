@@ -1,7 +1,8 @@
 //! Moves files and folders to the Trash.
 //!
-//! Computers have a system Trash. Android has none that covers every file, so DiskAtlas keeps its
-//! own there: a hidden folder at the top of each storage, whose items can be put back or deleted.
+//! Computers have a system Trash. Phones have none that apps can use for every file, so DiskAtlas
+//! keeps its own there: a hidden folder at the top of each storage, whose items can be put back or
+//! deleted.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,7 @@ struct TrashInfo {
     trashed_at: i64,
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(desktop)]
 pub fn move_to_trash(path: &Path) -> std::result::Result<(), String> {
     #[cfg(windows)]
     if !crate::services::windows::has_recycle_bin(path) {
@@ -47,20 +48,23 @@ pub fn move_to_trash(path: &Path) -> std::result::Result<(), String> {
     result.map_err(|e| e.to_string())
 }
 
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 pub fn move_to_trash(path: &Path) -> std::result::Result<(), String> {
+    #[cfg(target_os = "android")]
     let storage = storage_root(path).ok_or("This item is not in shared storage")?;
+    #[cfg(target_os = "ios")]
+    let storage = crate::services::device::root_of(path).ok_or("This item is not in a folder you added")?;
     AppTrash::new(&storage).add(path).map_err(|e| e.to_string())
 }
 
 /// The trash folders DiskAtlas keeps itself. None on computers.
 pub fn app_trashes() -> Vec<AppTrash> {
-    #[cfg(target_os = "android")]
-    return crate::services::android::volumes()
+    #[cfg(mobile)]
+    return crate::services::device::volumes()
         .iter()
         .map(|volume| AppTrash::new(Path::new(&volume.path)))
         .collect();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(desktop)]
     Vec::new()
 }
 

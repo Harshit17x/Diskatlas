@@ -8,12 +8,13 @@ pub async fn get_system_info() -> Result<SystemInfo> {
     Ok(SystemInspector::inspect())
 }
 
-/// Colours the bars Android draws around the page. Does nothing on computers.
+/// Colours the bars a phone draws around the page. `automatic` follows the system. Does nothing
+/// on computers.
 #[command]
-pub async fn set_dark_bars(dark: bool) -> Result<()> {
-    #[cfg(target_os = "android")]
-    crate::services::android::set_dark_bars(dark)?;
-    let _ = dark;
+pub async fn set_dark_bars(dark: bool, automatic: Option<bool>) -> Result<()> {
+    #[cfg(mobile)]
+    crate::services::device::set_dark_bars(dark, automatic.unwrap_or(false))?;
+    let _ = (dark, automatic);
     Ok(())
 }
 
@@ -21,6 +22,6 @@ pub async fn set_dark_bars(dark: bool) -> Result<()> {
 #[command]
 pub async fn leave_app() -> Result<()> {
     #[cfg(target_os = "android")]
-    crate::services::android::leave()?;
+    crate::services::device::leave()?;
     Ok(())
 }

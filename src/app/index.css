@@ -237,3 +237,13 @@ svg .sunburst-slice:hover { fill-opacity: 1; }
     transition-duration: 1ms !important;
   }
 }
+
+/* Room for the clock, the camera and the home bar of an iPhone. */
+:root {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+}
+.ios {
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+}

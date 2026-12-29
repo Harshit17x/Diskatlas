@@ -183,7 +183,7 @@ export const CommandPalette: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center p-3 md:p-4 md:pt-28 bg-black/40 dark:bg-black/70 backdrop-blur-sm anim-fade"
+      className="fixed inset-0 z-50 flex items-start justify-center p-3 pt-[calc(0.75rem+var(--safe-top))] md:p-4 md:pt-28 bg-black/40 dark:bg-black/70 backdrop-blur-sm anim-fade"
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div

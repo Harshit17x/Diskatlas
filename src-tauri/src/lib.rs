@@ -30,6 +30,7 @@ use crate::commands::{
         delete_app_trash, export_scan, get_app_trash, get_disk_access, open_app_settings, open_disk_access_settings,
         open_file, preview_file, restore_app_trash, reveal_path, search_scan,
     },
+    device::{add_folder, delete_photos, get_photo_thumbnail, get_photos, remove_folder},
     history::{
         compare_scans, create_manual_snapshot, delete_scan_session, get_folder_changes,
         get_scan_sessions,
@@ -58,8 +59,8 @@ pub fn run() {
     info!("Starting DiskAtlas Desktop Core...");
 
     let builder = tauri::Builder::default();
-    #[cfg(target_os = "android")]
-    let builder = builder.plugin(services::android::plugin());
+    #[cfg(mobile)]
+    let builder = builder.plugin(services::device::plugin());
 
     builder
         .setup(|app| {
@@ -116,6 +117,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_system_info,
+            add_folder,
+            remove_folder,
+            get_photos,
+            get_photo_thumbnail,
+            delete_photos,
             set_dark_bars,
             leave_app,
             get_drives,

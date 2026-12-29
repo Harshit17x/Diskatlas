@@ -5,6 +5,11 @@ fn main() {
         println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
     }
 
+    #[cfg(target_os = "macos")]
+    if target_os == "ios" {
+        link_swift();
+    }
+
     let mut attributes = tauri_build::Attributes::new();
     if target_os == "windows" {
         // Tauri gives its manifest to the app only. Without one the test programs do not start, so
@@ -19,4 +24,20 @@ fn main() {
         }
     }
     tauri_build::try_build(attributes).expect("the Tauri build step failed");
+}
+
+/// Builds the Swift package in `ios` and adds it to the iPhone app.
+#[cfg(target_os = "macos")]
+fn link_swift() {
+    // The Swift package needs Tauri's, which came with the `tauri` crate.
+    let tauri = std::env::var("DEP_TAURI_IOS_LIBRARY_PATH").expect("the tauri crate sets this for iOS");
+    let copy = std::path::Path::new("ios/.tauri/tauri-api");
+    if !copy.join("Package.swift").exists() {
+        std::fs::create_dir_all("ios/.tauri").expect("could not create ios/.tauri");
+        let done = std::process::Command::new("/bin/cp").arg("-R").arg(&tauri).arg(copy).status();
+        assert!(done.is_ok_and(|status| status.success()), "could not copy {tauri}");
+    }
+    println!("cargo:rerun-if-changed=ios/Sources");
+    println!("cargo:rerun-if-changed=ios/Package.swift");
+    tauri_utils::build::link_apple_library("diskatlas-device", "ios");
 }

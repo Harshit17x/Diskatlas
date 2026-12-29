@@ -8,6 +8,7 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type {
   ExecuteDirectCleanupRequest,
   FilePreview,
+  Photo,
   CleanupItemCandidate,
   DuplicateGroup,
   HierarchicalNode,
@@ -250,6 +251,18 @@ const drive = {
   usedPercent: ((CAPACITY - FREE) / CAPACITY) * 100, driveType: 'internalSsd', volumeId: 'DEMO-0001', isRemovable: false, isSystem: true, isReadOnly: false,
 };
 
+/** A drawn landscape. Each seed gets its own sky. */
+const landscape = (seed: number) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="hsl(${(204 + seed * 47) % 360} 57% 75%)"/><circle cx="${610 - (seed % 5) * 110}" cy="130" r="48" fill="#fbe3a1"/><path d="M0 380 210 170l150 150 120-100 320 210v70H0Z" fill="#48657a"/><path d="M0 430q200-70 400 0t400 0v70H0Z" fill="#274253"/></svg>`
+  )}`;
+
+const demoPhotos: Photo[] = Array.from({ length: 90 }, (_, i) => {
+  const kind = (['video', 'photo', 'video', 'screenshot', 'photo'] as const)[i % 5];
+  const sizeBytes = ({ video: 2400, photo: 74, screenshot: 9 }[kind] * MB) / (1 + i / 6);
+  return { id: String(i), name: `IMG_${4100 + i}`, kind, sizeBytes, createdAt: Date.now() / 1000 - i * 86_400 * 9, durationSeconds: kind === 'video' ? 320 - i * 3 : 0, width: 4032, height: 3024, isFavorite: i % 11 === 3 };
+}).sort((a, b) => b.sizeBytes - a.sizeBytes);
+
 /** Made-up contents: a drawn landscape for pictures and videos, a few lines for text. */
 function preview(path: string): FilePreview {
   const name = path.split('/').pop() ?? path;
@@ -267,8 +280,7 @@ function preview(path: string): FilePreview {
     return { ...base, kind: 'text', text: 'time,room,temperature\n09:00,kitchen,21.4\n09:05,kitchen,21.5\n09:10,hall,19.8\n', isCut: true };
   }
   if (['zip', 'dmg', 'apk', 'xip', 'iso', 'bin'].includes(ext)) return { ...base, kind: 'none' };
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="#9cc7e4"/><circle cx="610" cy="130" r="48" fill="#fbe3a1"/><path d="M0 380 210 170l150 150 120-100 320 210v70H0Z" fill="#48657a"/><path d="M0 430q200-70 400 0t400 0v70H0Z" fill="#274253"/></svg>`;
-  return { ...base, kind: ext === 'pdf' ? 'document' : ['mp4', 'mov', 'mkv'].includes(ext) ? 'video' : 'image', dataUrl: `data:image/svg+xml,${encodeURIComponent(svg)}`, canOpen: true };
+  return { ...base, kind: ext === 'pdf' ? 'document' : ['mp4', 'mov', 'mkv'].includes(ext) ? 'video' : 'image', dataUrl: landscape(0), canOpen: true };
 }
 
 type Args = Record<string, unknown> & { query?: Record<string, unknown> };
@@ -309,6 +321,11 @@ const commands: Record<string, (args: Args) => unknown> = {
       results: items.map((i) => ({ ...i, status: 'success', cleanupMethod: useRecycleBin ? 'recycle_bin' : 'permanent_delete', isReversible: useRecycleBin })),
     };
   },
+  add_folder: () => null,
+  remove_folder: () => null,
+  get_photos: () => ({ access: 'full', photos: demoPhotos, totals: { video: { count: 214, sizeBytes: 38.2 * GB }, photo: { count: 9120, sizeBytes: 21.4 * GB }, screenshot: { count: 1304, sizeBytes: 2.1 * GB } } }),
+  get_photo_thumbnail: ({ id }) => landscape(Number(id)),
+  delete_photos: ({ ids }) => (ids as string[]).length,
   get_app_trash: () => [
     { id: 't1', name: 'old-setup.apk', originalPath: '/storage/emulated/0/Download/old-setup.apk', sizeBytes: 84 * MB, trashedAt: Date.now() / 1000 - 3600, isDirectory: false, contentPath: '/storage/emulated/0/.DiskAtlasTrash/t1/content/old-setup.apk' },
     { id: 't2', name: 'Trip 2023', originalPath: '/storage/emulated/0/Movies/Trip 2023', sizeBytes: 1.9 * GB, trashedAt: Date.now() / 1000 - 86_400, isDirectory: true, contentPath: '/storage/emulated/0/.DiskAtlasTrash/t2/content/Trip 2023' },
