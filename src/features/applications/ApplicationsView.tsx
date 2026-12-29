@@ -548,6 +548,7 @@ export const ApplicationsView: React.FC = () => {
                           type="checkbox"
                           checked={isSel}
                           onChange={() => toggleLeftover(item.id)}
+                          aria-label={`Select ${item.path}`}
                           className="w-4 h-4 mt-0.5 rounded border-border text-accent cursor-pointer"
                         />
                         <div className="flex-1 min-w-0 space-y-1">

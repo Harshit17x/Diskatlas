@@ -140,12 +140,15 @@ export function DataTable<TData, TValue>({
                   return (
                     <th
                       key={header.id}
-                      className={`whitespace-nowrap px-4 py-3 text-2xs font-medium text-muted ${
-                        canSort ? 'cursor-pointer select-none hover:text-primary' : ''
-                      }`}
-                      onClick={header.column.getToggleSortingHandler()}
+                      aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className="whitespace-nowrap px-4 py-3 text-2xs font-medium text-muted"
                     >
-                      <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!canSort}
+                        onClick={header.column.getToggleSortingHandler()}
+                        className="flex items-center gap-1.5 enabled:hover:text-primary"
+                      >
                         {header.isPlaceholder
                           ? null
                           : flexRender(header.column.columnDef.header, header.getContext())}
@@ -160,7 +163,7 @@ export function DataTable<TData, TValue>({
                             )}
                           </span>
                         )}
-                      </div>
+                      </button>
                     </th>
                   );
                 })}

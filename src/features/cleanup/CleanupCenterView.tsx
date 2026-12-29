@@ -333,7 +333,7 @@ export const CleanupCenterView: React.FC = () => {
     },
     {
       accessorKey: 'sizeBytes',
-      header: 'Reclaimed',
+      header: 'Size',
       cell: ({ getValue }) => (
         <span className="tabular-nums text-accent text-xs font-semibold">
           {formatBytes(Number(getValue()))}
@@ -595,6 +595,7 @@ export const CleanupCenterView: React.FC = () => {
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => toggleQuickSweepSelection(item.id)}
+                            aria-label={`Select ${item.name}`}
                             className="w-4 h-4 rounded border-border text-accent focus:ring-0 focus:outline-none cursor-pointer"
                           />
                         )}
@@ -839,6 +840,7 @@ export const CleanupCenterView: React.FC = () => {
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => toggleCandidateSelection(candidate.id)}
+                            aria-label={`Select ${candidate.name}`}
                             className="w-4 h-4 rounded border-border text-accent focus:ring-0 focus:outline-none cursor-pointer"
                           />
                         )}
@@ -907,11 +909,11 @@ export const CleanupCenterView: React.FC = () => {
           <div className="sticky bottom-0 p-3 bg-panel/95 backdrop-blur-md border border-border rounded-lg flex flex-wrap items-center justify-between gap-2 z-20 px-4 shadow-lg">
             <div className="flex items-center gap-4 text-xs">
               <span className="text-secondary">
-                Selected for cleanup:{' '}
+                Selected:{' '}
                 <strong className="text-primary tabular-nums">{countOf(selectedCandidates.length, 'item')}</strong>
               </span>
               <span className="text-secondary">
-                Total recoverable space:{' '}
+                Frees:{' '}
                 <strong className="text-accent tabular-nums">{formatBytes(selectedBytes)}</strong>
               </span>
             </div>
@@ -923,7 +925,7 @@ export const CleanupCenterView: React.FC = () => {
               disabled={selectedCandidates.length === 0}
               icon={<Trash2 className="w-4 h-4" />}
             >
-              Review & Execute Cleanup ({selectedCandidates.length})
+              Review and clean ({selectedCandidates.length})
             </Button>
           </div>
         </div>

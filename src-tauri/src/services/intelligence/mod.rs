@@ -352,8 +352,16 @@ impl IntelligenceService {
                 }
                 found += 1;
 
-                let mod_time = modified_at.unwrap_or(0);
-                let is_old = mod_time > 0 && mod_time < ninety_days_ago;
+                // Packages can be older than the work on the project. Saving or committing changes
+                // the dates of the project's folder or of the folders in it, such as `.git`.
+                let project_changed: Option<i64> = conn.query_row(
+                    "SELECT MAX(modified_at) FROM directories
+                     WHERE session_id = ?1 AND (path = ?2 OR parent_path = ?2)",
+                    params![&sid, &parent_path],
+                    |row| row.get(0),
+                )?;
+                let last_used = modified_at.max(project_changed).unwrap_or(0);
+                let is_old = last_used > 0 && last_used < ninety_days_ago;
 
                 if name != "node_modules" {
                     // Cargo, Maven and CMake own these folders outright. `dist` and `build` can hold
@@ -1120,6 +1128,26 @@ mod tests {
         assert_eq!(copies[0].reason, format!("Exact copy of '{}'.", copy("a")));
         std::fs::remove_dir_all(&disk).unwrap();
         assert_eq!(paths.len(), 10, "unexpected recommendation in {paths:?}");
+    }
+
+    #[test]
+    fn packages_of_a_project_in_use_are_not_preselected() {
+        let conn = setup_test_db();
+        for project in ["/Users/me/idle", "/Users/me/active"] {
+            insert_dir(&conn, project, "node_modules", 300 << 20);
+            insert_dir(&conn, project, ".git", 1 << 20);
+            insert_file(&conn, project, "package.json", 300, 100_000);
+        }
+        conn.execute(
+            "UPDATE directories SET modified_at = strftime('%s', 'now') WHERE path = '/Users/me/active/.git'",
+            [],
+        )
+        .unwrap();
+        IntelligenceService::generate_intelligence_profile(&conn, Some("sess-intel-1")).unwrap();
+        let recs = IntelligenceService::load_persisted_recommendations(&conn, "sess-intel-1").unwrap();
+        let group = |path: &str| recs.iter().find(|r| r.path == path).map(|r| r.group.clone());
+        assert_eq!(group("/Users/me/idle/node_modules"), Some(RecommendationGroup::SafeToReview));
+        assert_eq!(group("/Users/me/active/node_modules"), Some(RecommendationGroup::ReviewRequired));
     }
 
     #[test]
