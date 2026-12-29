@@ -31,7 +31,7 @@ function makeSamples() {
   writeFileSync(path.join(samples, 'Movies', 'trip.mp4'), Buffer.alloc(40_000_000, 1));
   writeFileSync(path.join(samples, 'shop', 'package.json'), '{"name":"shop"}');
   writeFileSync(path.join(samples, 'shop', 'node_modules', 'lib', 'index.js'), Buffer.alloc(12_000_000, 32));
-  writeFileSync(path.join(samples, 'shopping list.txt'), 'milk and coffee\n'.repeat(20_000));
+  writeFileSync(path.join(samples, 'shopping list.txt'), 'milk and coffee\n'.repeat(80_000));
 }
 
 async function connect() {
